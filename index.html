@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>こどもふるさと便 寄付額ダッシュボード</title>
+  <!-- 丸みのある温かい日本語フォントを読み込み -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* =========================================================
+       1. テーマカラー・基本設定（明るく温かみのあるライトテーマ）
+       ========================================================= */
+    :root {
+      --bg-main: #fdfaf4;          /* 全体の背景（温かいアイボリー） */
+      --bg-card: #ffffff;          /* カードの背景（白） */
+      --bg-sub: #f6f3ec;           /* 内訳や補助エリアの背景 */
+      --text-main: #2c3531;        /* メイン文字色 */
+      --text-muted: #6b7570;       /* 補助文字色 */
+      --primary: #2e7d32;          /* メインカラー（優しいグリーン） */
+      --primary-light: #e8f5e9;    /* 薄いグリーン */
+      --accent: #ef6c00;           /* アクセント（温かいオレンジ） */
+      --accent-light: #fff3e0;     /* 薄いオレンジ */
+      --border: #e6e1d6;           /* 枠線カラー */
+      --plus-bg: #e8f5e9;          /* プラス前日比の背景 */
+      --plus-text: #1b5e20;        /* プラス前日比の文字 */
+      --zero-bg: #f1f3f4;          /* 変化なし前日比の背景 */
+      --zero-text: #5f6368;        /* 変化なし前日比の文字 */
+      --shadow: 0 4px 16px rgba(60, 50, 35, 0.06);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: 'Noto Sans JP', sans-serif;
+      line-height: 1.6;
+      padding-bottom: 48px;
+    }
+
+    h1, h2, h3, .font-maru {
+      font-family: 'Zen Maru Gothic', 'Noto Sans JP', sans-serif;
+    }
+
+    /* =========================================================
+       2. ヘッダー＆操作ボタンエリア
+       ========================================================= */
+    header {
+      background: linear-gradient(135deg, #ffffff 0%, #f4fbf4 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    }
+
+    .header-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-area {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--primary-light);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      font-weight: bold;
+    }
+
+    .title-text h1 {
+      font-size: 1.25rem;
+      color: var(--primary);
+      line-height: 1.3;
+    }
+
+    .meta-info {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 2px;
+    }
+
+    .action-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: #d85f00;
+    }
+
+    .btn-green {
+      background: var(--primary-light);
+      color: var(--primary);
+      border-color: #c8e6c9;
+    }
+
+    /* 回転アニメーション（更新中アイコン用） */
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinning {
+      display: inline-block;
+      animation: spin 1s linear infinite;
+    }
+
+    /* =========================================================
+       3. メインコンテナ＆ステータスメッセージ
+       ========================================================= */
+    .container {
+      max-width: 1160px;
+      margin: 22px auto 0;
+      padding: 0 16px;
+    }
+
+    .status-banner {
+      display: none;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    .status-banner.info {
+      display: block;
+      background: #e3f2fd;
+      color: #0d47a1;
+      border: 1px solid #bbdefb;
+    }
+    .status-banner.success {
+      display: block;
+      background: var(--plus-bg);
+      color: var(--plus-text);
+      border: 1px solid #c8e6c9;
+    }
+    .status-banner.error {
+      display: block;
+      background: #ffebee;
+      color: #b71c1c;
+      border: 1px solid #ffcdd2;
+    }
+
+    /* =========================================================
+       4. 全体サマリーカード（総寄付額・総支援者数・構成比バー）
+       ========================================================= */
+    .summary-section {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+
+    .summary-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      gap: 8px;
+    }
+
+    .summary-header h2 {
+      font-size: 1.15rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .date-pill {
+      background: var(--accent-light);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+
+    .summary-box {
+      background: var(--bg-main);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+    }
+
+    .summary-label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .summary-value {
+      font-size: 1.9rem;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.2;
+      margin-bottom: 8px;
+    }
+
+    .summary-value .unit {
+      font-size: 1rem;
+      margin-left: 2px;
+      font-weight: 500;
+    }
+
+    /* 前日比バッジ */
+    .diff-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .diff-plus {
+      background: var(--plus-bg);
+      color: var(--plus-text);
+    }
+    .diff-zero {
+      background: var(--zero-bg);
+      color: var(--zero-text);
+    }
+    .diff-minus {
+      background: #ffebee;
+      color: #c62828;
+    }
+
+    /* 構成比バー */
+    .ratio-bar-wrap {
+      margin-top: 20px;
+    }
+    .ratio-bar-title {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .ratio-bar {
+      display: flex;
+      height: 14px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: #eee;
+      gap: 1px;
+    }
+    .ratio-segment {
+      height: 100%;
+      transition: width 0.4s ease;
+    }
+    .ratio-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* =========================================================
+       5. プロジェクト別カード一覧（7プロジェクト）
+       ========================================================= */
+    .section-title {
+      font-size: 1.2rem;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .projects-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 18px;
+      margin-bottom: 32px;
+    }
+
+    .project-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s ease;
+    }
+
+    .project-card:hover {
+      transform: translateY(-2px);
+    }
+
+    /* 旭川のお米カードは内訳があるため横幅を広めに使えるようにする */
+    .project-card.featured {
+      grid-column: 1 / -1;
+    }
+
+    .card-top-bar {
+      height: 6px;
+      width: 100%;
+    }
+
+    .card-body {
+      padding: 20px;
+      flex: 1;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+
+    .ext-link {
+      font-size: 0.78rem;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-decoration: none;
+      white-space: nowrap;
+      font-weight: 700;
+    }
+    .ext-link:hover {
+      background: #c8e6c9;
+    }
+
+    .metrics-row {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 12px;
+      background: var(--bg-main);
+      padding: 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+    }
+
+    .metric-item .m-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .metric-item .m-val {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin: 2px 0 6px;
+    }
+
+    /* 旭川のお米：内訳エリア */
+    .breakdown-area {
+      margin-top: 14px;
+      background: var(--bg-sub);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      border: 1px dashed #d0c9b8;
+    }
+
+    .breakdown-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .breakdown-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .breakdown-card {
+      background: var(--bg-card);
+      border-radius: 10px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+    }
+
+    .bd-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .bd-metrics {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .bd-amount {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .bd-supporters {
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    /* =========================================================
+       6. 日次推移エリア（フィルター・グラフ・履歴テーブル）
+       ========================================================= */
+    .history-section {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .history-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .filter-select {
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-size: 0.9rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    /* シンプルで美しい日次バーチャート */
+    .chart-box {
+      background: var(--bg-main);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+
+    .chart-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      height: 170px;
+      padding-top: 24px;
+      overflow-x: auto;
+    }
+
+    .bar-col {
+      flex: 1;
+      min-width: 54px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .bar-val {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+      white-space: nowrap;
+    }
+
+    .bar-fill {
+      width: 100%;
+      max-width: 42px;
+      background: linear-gradient(180deg, #43a047 0%, #2e7d32 100%);
+      border-radius: 6px 6px 0 0;
+      min-height: 6px;
+      transition: height 0.3s ease;
+    }
+
+    .bar-date {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      font-weight: 700;
+    }
+
+    /* 履歴テーブル */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      text-align: right;
+    }
+
+    th, td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--bg-sub);
+      color: var(--text-main);
+      font-weight: 700;
+    }
+
+    th:first-child, td:first-child {
+      text-align: left;
+      font-weight: 700;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: #faf8f2;
+    }
+
+    /* =========================================================
+       7. 設定モーダル
+       ========================================================= */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 200;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: grid;
+    }
+    .modal-card {
+      background: var(--bg-card);
+      width: 100%;
+      max-width: 520px;
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    }
+    .modal-card h3 {
+      margin-bottom: 12px;
+      font-size: 1.15rem;
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .form-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    @media (max-width: 600px) {
+      .summary-value {
+        font-size: 1.55rem;
+      }
+      .projects-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================
+       ヘッダーエリア
+       ========================================================= -->
+  <header>
+    <div class="header-inner">
+      <div class="title-area">
+        <div class="logo-badge">🌱</div>
+        <div class="title-text">
+          <h1>こどもふるさと便 寄付額ダッシュボード</h1>
+          <div class="meta-info">
+            <span id="lastFetchedText">最終同期: 読み込み中...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-buttons">
+        <button id="refreshBtn" class="btn btn-primary" onclick="refreshLiveDonations()">
+          <span id="refreshIcon">🔄</span>
+          <span id="refreshLabel">今すぐ最新データを取得</span>
+        </button>
+        <a id="sheetLinkBtn" class="btn btn-green" href="https://docs.google.com/spreadsheets/d/1EonibOtz__FqNiLItEpUjJL43hB4TUZpAUHLAhL9rWk/edit" target="_blank" rel="noopener noreferrer">
+          📊 スプレッドシート
+        </a>
+        <button class="btn" onclick="openSettingsModal()" title="API設定">
+          ⚙️ 設定
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       メインコンテンツ
+       ========================================================= -->
+  <main class="container">
+    <!-- 通知バナー -->
+    <div id="statusBanner" class="status-banner"></div>
+
+    <!-- 1. 全体サマリー -->
+    <section class="summary-section">
+      <div class="summary-header">
+        <h2>✨ 全プロジェクト総計（7自治体・プロジェクト）</h2>
+        <span id="latestDatePill" class="date-pill">集計日: ----/--/--</span>
+      </div>
+
+      <div class="summary-grid">
+        <div class="summary-box">
+          <div class="summary-label">総寄付金額（2サイト合算）</div>
+          <div class="summary-value">
+            <span id="grandTotalAmount">---</span><span class="unit">円</span>
+          </div>
+          <div id="grandDiffAmountBadge" class="diff-badge diff-zero">前日比 -</div>
+        </div>
+
+        <div class="summary-box">
+          <div class="summary-label">総支援者数（2サイト合算・延べ人数）</div>
+          <div class="summary-value">
+            <span id="grandTotalSupporters">---</span><span class="unit">人</span>
+          </div>
+          <div id="grandDiffSupportersBadge" class="diff-badge diff-zero">前日比 -</div>
+        </div>
+      </div>
+
+      <!-- 全プロジェクト総計のサイト別内訳（こどもふるさと便合計 ／ ふるさとチョイス合計） -->
+      <div class="breakdown-area" style="margin-top: 16px;">
+        <div class="breakdown-title">📊 全プロジェクト総計のサイト別内訳</div>
+        <div class="breakdown-grid">
+          <!-- こどもふるさと便 合計 -->
+          <div class="breakdown-card">
+            <div class="bd-head">
+              <span>🌱 こどもふるさと便 合計（7プロジェクト）</span>
+              <span id="kfTotalShareBadge" class="ext-link">---%</span>
+            </div>
+            <div class="bd-metrics">
+              <div>
+                <div class="bd-amount"><span id="kfGrandAmount">---</span>円</div>
+                <div style="margin-top:4px;"><span id="kfGrandDiffAmount" class="diff-badge diff-zero">前日比 -</span></div>
+              </div>
+              <div style="text-align:right;">
+                <div class="bd-supporters"><span id="kfGrandSupporters">---</span>人</div>
+                <div style="margin-top:4px;"><span id="kfGrandDiffSupporters" class="diff-badge diff-zero">前日比 -</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ふるさとチョイス 合計 -->
+          <div class="breakdown-card">
+            <div class="bd-head">
+              <span>ふるさとチョイス（GCF）合計</span>
+              <span id="gcfTotalShareBadge" class="ext-link" style="background:var(--accent-light);color:var(--accent);">---%</span>
+            </div>
+            <div class="bd-metrics">
+              <div>
+                <div class="bd-amount"><span id="gcfGrandAmount">---</span>円</div>
+                <div style="margin-top:4px;"><span id="gcfGrandDiffAmount" class="diff-badge diff-zero">前日比 -</span></div>
+              </div>
+              <div style="text-align:right;">
+                <div class="bd-supporters"><span id="gcfGrandSupporters">---</span>人</div>
+                <div style="margin-top:4px;"><span id="gcfGrandDiffSupporters" class="diff-badge diff-zero">前日比 -</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- プロジェクト別 構成比プログレスバー -->
+      <div class="ratio-bar-wrap">
+        <div class="ratio-bar-title">プロジェクト別 寄付金額シェア</div>
+        <div id="ratioBar" class="ratio-bar"></div>
+        <div id="ratioLegend" class="ratio-legend"></div>
+      </div>
+    </section>
+
+    <!-- 2. プロジェクト別カード一覧 -->
+    <h2 class="section-title">🗾 プロジェクト別の寄付状況</h2>
+    <div id="projectsGrid" class="projects-grid">
+      <!-- JavaScriptで7プロジェクトのカードを描画します -->
+    </div>
+
+    <!-- 3. 日次推移グラフ＆履歴一覧表 -->
+    <section class="history-section">
+      <div class="history-header">
+        <h2 class="section-title" style="margin-bottom: 0;">📈 日次推移データ</h2>
+        <select id="historyFilter" class="filter-select" onchange="renderHistorySection()">
+          <option value="total">【全プロジェクト総計】</option>
+        </select>
+      </div>
+
+      <!-- バーチャート -->
+      <div class="chart-box">
+        <div id="chartBars" class="chart-bars"></div>
+      </div>
+
+      <!-- 履歴テーブル -->
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>日付</th>
+              <th>寄付額</th>
+              <th>前日比（金額）</th>
+              <th>支援者数</th>
+              <th>前日比（人数）</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody">
+            <!-- JavaScriptで日次履歴を描画します -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       設定モーダル（GAS Web API URLの設定・接続テスト）
+       ========================================================= -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>⚙️ データ連携設定（GAS Web API）</h3>
+      <div class="form-group">
+        <label for="gasUrlInput">GAS ウェブアプリURL</label>
+        <input id="gasUrlInput" type="url" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div id="modalTestResult" style="font-size: 0.85rem; margin-bottom: 12px;"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="testGasConnection()">接続テスト</button>
+        <button class="btn" onclick="closeSettingsModal()">キャンセル</button>
+        <button class="btn btn-primary" onclick="saveGasUrl()">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       JavaScript（データ取得・キャッシュ表示・画面描画）
+       ========================================================= -->
+  <script>
+    // デプロイ済みのGAS WebアプリURL（初期値として設定済み）
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyjd8UlI7TrVovNoPpORYQyKEgyvxmP0NOSDA5bYZvQqkZBK60AzECvPJ_42JlSeZ9c/exec';
+    const STORAGE_KEY_URL = 'furusato_dashboard_gas_url';
+    const STORAGE_KEY_CACHE = 'furusato_dashboard_cache_v1';
+
+    // 各プロジェクトのテーマカラー
+    const PROJECT_COLORS = {
+      'asahikawa':      '#2e7d32', // 旭川市（お米）: グリーン
+      'asahikawa-milk': '#1976d2', // 旭川市（牛乳）: ブルー
+      'otofuke':        '#d81b60', // 音更町（カレー）: ピンクレッド
+      'noto':           '#f9a825', // 能登町（お魚）: ゴールド
+      'tsushima':       '#5e35b1', // 対馬市（お魚）: パープル
+      'iki':            '#00897b', // 壱岐市（体験）: ティール
+      'miyakonojo':     '#ef6c00', // 都城市（お肉）: オレンジ
+    };
+
+    // 現在表示中のダッシュボードデータ
+    let currentData = null;
+
+    /**
+     * ページ読み込み時の初期化処理
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      // 1. ローカルキャッシュがあれば待ち時間ゼロで即座に表示（SWR方式）
+      const cached = localStorage.getItem(STORAGE_KEY_CACHE);
+      if (cached) {
+        try {
+          currentData = JSON.parse(cached);
+          renderDashboard(currentData);
+        } catch (e) {
+          console.warn('キャッシュ読み込みエラー:', e);
+        }
+      }
+
+      // 2. 裏でスプレッドシートの最新データを取得して同期
+      fetchDashboardData(false);
+    });
+
+    /**
+     * 現在有効なGAS URLを取得する
+     */
+    function getGasUrl() {
+      return localStorage.getItem(STORAGE_KEY_URL) || DEFAULT_GAS_URL;
+    }
+
+    /**
+     * スプレッドシートに記録済みのデータを取得する（action=get）
+     */
+    async function fetchDashboardData(showBanner = false) {
+      const url = getGasUrl();
+      if (showBanner) {
+        showStatus('スプレッドシートからデータを読み込んでいます...', 'info');
+      }
+
+      try {
+        const res = await fetch(`${url}?action=get`, { method: 'GET' });
+        const json = await res.json();
+        if (!json.success) {
+          throw new Error(json.error || 'データ取得に失敗しました');
+        }
+
+        currentData = json.data;
+        localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify(currentData));
+        renderDashboard(currentData);
+
+        if (showBanner) {
+          showStatus('最新データを読み込みました！', 'success', 3000);
+        }
+      } catch (err) {
+        console.error(err);
+        showStatus('データの読み込みに失敗しました: ' + err.message, 'error');
+      }
+    }
+
+    /**
+     * 「🔄 今すぐ最新データを取得」ボタン押下時の処理（action=refresh）
+     * 各Webサイトからリアルタイム取得してスプレッドシートと画面を更新（メール通知は送らない）
+     */
+    async function refreshLiveDonations() {
+      const btn = document.getElementById('refreshBtn');
+      const icon = document.getElementById('refreshIcon');
+      const label = document.getElementById('refreshLabel');
+
+      btn.disabled = true;
+      icon.classList.add('spinning');
+      label.textContent = '各サイトから最新データを取得中...';
+      showStatus('こどもふるさと便（7サイト）＋ふるさとチョイスから最新の寄付額を取得しています（約5〜10秒かかります）...', 'info');
+
+      try {
+        const url = getGasUrl();
+        const res = await fetch(`${url}?action=refresh`, { method: 'GET' });
+        const json = await res.json();
+        if (!json.success) {
+          throw new Error(json.error || '最新データの取得に失敗しました');
+        }
+
+        currentData = json.data;
+        localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify(currentData));
+        renderDashboard(currentData);
+        showStatus('最新の寄付額を取得し、スプレッドシートと画面を更新しました！（※メール通知は送信していません）', 'success', 5000);
+      } catch (err) {
+        console.error(err);
+        showStatus('最新データの取得中にエラーが発生しました: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        icon.classList.remove('spinning');
+        label.textContent = '今すぐ最新データを取得';
+      }
+    }
+
+    /**
+     * ダッシュボード全体を描画する
+     */
+    function renderDashboard(data) {
+      if (!data) return;
+
+      // ヘッダー情報
+      document.getElementById('lastFetchedText').textContent = `最終同期: ${data.fetchedAt || '-'}`;
+      document.getElementById('latestDatePill').textContent = `集計日: ${(data.latestDate || '').replace(/-/g, '/')}`;
+      if (data.spreadsheetUrl) {
+        document.getElementById('sheetLinkBtn').href = data.spreadsheetUrl;
+      }
+
+      // 1. 全体サマリー
+      const sum = data.summary || { totalAmount: 0, diffAmount: null, totalSupporters: 0, diffSupporters: null };
+      document.getElementById('grandTotalAmount').textContent = Number(sum.totalAmount || 0).toLocaleString();
+      document.getElementById('grandTotalSupporters').textContent = Number(sum.totalSupporters || 0).toLocaleString();
+
+      applyDiffBadge(document.getElementById('grandDiffAmountBadge'), sum.diffAmount, '円');
+      applyDiffBadge(document.getElementById('grandDiffSupportersBadge'), sum.diffSupporters, '人');
+
+      // 全体サマリーのサイト別内訳（こどもふるさと便合計 vs ふるさとチョイス合計）を計算して表示
+      renderGrandBreakdown(data);
+
+      // 構成比バー
+      renderRatioBar(data.projects || [], sum.totalAmount || 0);
+
+      // 2. プロジェクト別カード
+      renderProjectCards(data.projects || []);
+
+      // 3. 日次推移フィルター＆グラフ・テーブル
+      populateHistoryFilter(data.columns || []);
+      renderHistorySection();
+    }
+
+    /**
+     * 1日分のitemsオブジェクトから「こどもふるさと便合計」と「ふるさとチョイス合計」を算出する
+     */
+    function calcSiteTotalsFromDayItems(items) {
+      const kfKeys = ['asahikawa_kf', 'asahikawa-milk', 'otofuke', 'noto', 'tsushima', 'iki', 'miyakonojo'];
+      let kfAmount = 0;
+      let kfSupporters = 0;
+      let kfDiffAmount = 0;
+      let kfDiffSupporters = 0;
+      let hasKfDiff = false;
+
+      kfKeys.forEach(k => {
+        const it = (items && items[k]) || {};
+        if (it.amount !== null && it.amount !== undefined) {
+          kfAmount += Number(it.amount);
+        }
+        if (it.supporters !== null && it.supporters !== undefined) {
+          kfSupporters += Number(it.supporters);
+        }
+        if (it.diffAmount !== null && it.diffAmount !== undefined && it.diffAmount !== '') {
+          hasKfDiff = true;
+          kfDiffAmount += Number(it.diffAmount);
+        }
+        if (it.diffSupporters !== null && it.diffSupporters !== undefined && it.diffSupporters !== '') {
+          kfDiffSupporters += Number(it.diffSupporters);
+        }
+      });
+
+      const gcfIt = (items && items['asahikawa_gcf']) || {};
+      const gcfAmount = gcfIt.amount !== null && gcfIt.amount !== undefined ? Number(gcfIt.amount) : 0;
+      const gcfSupporters = gcfIt.supporters !== null && gcfIt.supporters !== undefined ? Number(gcfIt.supporters) : 0;
+      const gcfDiffAmount = (gcfIt.diffAmount !== null && gcfIt.diffAmount !== undefined && gcfIt.diffAmount !== '') ? Number(gcfIt.diffAmount) : null;
+      const gcfDiffSupporters = (gcfIt.diffSupporters !== null && gcfIt.diffSupporters !== undefined && gcfIt.diffSupporters !== '') ? Number(gcfIt.diffSupporters) : null;
+
+      return {
+        kf: {
+          amount: kfAmount,
+          diffAmount: hasKfDiff ? kfDiffAmount : null,
+          supporters: kfSupporters,
+          diffSupporters: hasKfDiff ? kfDiffSupporters : null,
+        },
+        gcf: {
+          amount: gcfAmount,
+          diffAmount: gcfDiffAmount,
+          supporters: gcfSupporters,
+          diffSupporters: gcfDiffSupporters,
+        }
+      };
+    }
+
+    /**
+     * 全体サマリー内の「こどもふるさと便合計」「ふるさとチョイス合計」を描画する
+     */
+    function renderGrandBreakdown(data) {
+      const history = Array.isArray(data.history) ? data.history : [];
+      const latestDay = history.length > 0 ? history[history.length - 1] : null;
+      const totals = calcSiteTotalsFromDayItems(latestDay ? latestDay.items : {});
+      const grandTotal = (data.summary && data.summary.totalAmount) || (totals.kf.amount + totals.gcf.amount) || 0;
+
+      // こどもふるさと便 合計
+      document.getElementById('kfGrandAmount').textContent = totals.kf.amount.toLocaleString();
+      document.getElementById('kfGrandSupporters').textContent = totals.kf.supporters.toLocaleString();
+      applyDiffBadge(document.getElementById('kfGrandDiffAmount'), totals.kf.diffAmount, '円');
+      applyDiffBadge(document.getElementById('kfGrandDiffSupporters'), totals.kf.diffSupporters, '人');
+      const kfPct = grandTotal > 0 ? ((totals.kf.amount / grandTotal) * 100).toFixed(1) : '0.0';
+      document.getElementById('kfTotalShareBadge').textContent = `全体の ${kfPct}%`;
+
+      // ふるさとチョイス 合計
+      document.getElementById('gcfGrandAmount').textContent = totals.gcf.amount.toLocaleString();
+      document.getElementById('gcfGrandSupporters').textContent = totals.gcf.supporters.toLocaleString();
+      applyDiffBadge(document.getElementById('gcfGrandDiffAmount'), totals.gcf.diffAmount, '円');
+      applyDiffBadge(document.getElementById('gcfGrandDiffSupporters'), totals.gcf.diffSupporters, '人');
+      const gcfPct = grandTotal > 0 ? ((totals.gcf.amount / grandTotal) * 100).toFixed(1) : '0.0';
+      document.getElementById('gcfTotalShareBadge').textContent = `全体の ${gcfPct}%`;
+    }
+
+    /**
+     * プロジェクト別 構成比バーを描画する
+     */
+    function renderRatioBar(projects, grandTotal) {
+      const barEl = document.getElementById('ratioBar');
+      const legendEl = document.getElementById('ratioLegend');
+      barEl.innerHTML = '';
+      legendEl.innerHTML = '';
+
+      if (!grandTotal || grandTotal <= 0) return;
+
+      projects.forEach(p => {
+        const color = PROJECT_COLORS[p.id] || '#2e7d32';
+        const pct = Math.max(0, (p.amount / grandTotal) * 100);
+
+        const seg = document.createElement('div');
+        seg.className = 'ratio-segment';
+        seg.style.width = `${pct}%`;
+        seg.style.backgroundColor = color;
+        seg.title = `${p.shortName}: ${p.amount.toLocaleString()}円 (${pct.toFixed(1)}%)`;
+        barEl.appendChild(seg);
+
+        const item = document.createElement('span');
+        item.className = 'legend-item';
+        item.innerHTML = `<span class="legend-dot" style="background:${color}"></span>${escapeHtml(p.shortName)} (${pct.toFixed(1)}%)`;
+        legendEl.appendChild(item);
+      });
+    }
+
+    /**
+     * 7プロジェクトのカード一覧を描画する
+     */
+    function renderProjectCards(projects) {
+      const grid = document.getElementById('projectsGrid');
+      grid.innerHTML = '';
+
+      projects.forEach(p => {
+        const color = PROJECT_COLORS[p.id] || '#2e7d32';
+        const card = document.createElement('article');
+        card.className = 'project-card' + (p.hasGcf ? ' featured' : '');
+
+        // 旭川のお米の内訳HTML
+        let breakdownHtml = '';
+        if (p.hasGcf && Array.isArray(p.breakdown)) {
+          const bdItems = p.breakdown.map(b => `
+            <div class="breakdown-card">
+              <div class="bd-head">
+                <span>${escapeHtml(b.label)}</span>
+                <a class="ext-link" href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer">サイトを見る ↗</a>
+              </div>
+              <div class="bd-metrics">
+                <div>
+                  <div class="bd-amount">${Number(b.amount || 0).toLocaleString()}円</div>
+                  <div style="margin-top:4px;">${createDiffBadgeHtml(b.diffAmount, '円')}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div class="bd-supporters">${Number(b.supporters || 0).toLocaleString()}人</div>
+                  <div style="margin-top:4px;">${createDiffBadgeHtml(b.diffSupporters, '人')}</div>
+                </div>
+              </div>
+            </div>
+          `).join('');
+
+          breakdownHtml = `
+            <div class="breakdown-area">
+              <div class="breakdown-title">🌾 サイト別の内訳（こどもふるさと便 ＋ ふるさとチョイスGCF）</div>
+              <div class="breakdown-grid">${bdItems}</div>
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="card-top-bar" style="background:${color}"></div>
+          <div class="card-body">
+            <div class="card-header">
+              <div class="card-title">${escapeHtml(p.name)}${p.hasGcf ? ' 【2サイト合算】' : ''}</div>
+              <a class="ext-link" href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
+            </div>
+
+            <div class="metrics-row">
+              <div class="metric-item">
+                <div class="m-label">寄付金額</div>
+                <div class="m-val">${Number(p.amount || 0).toLocaleString()}<span style="font-size:0.85rem;font-weight:500;">円</span></div>
+                ${createDiffBadgeHtml(p.diffAmount, '円')}
+              </div>
+              <div class="metric-item">
+                <div class="m-label">支援者数</div>
+                <div class="m-val">${Number(p.supporters || 0).toLocaleString()}<span style="font-size:0.85rem;font-weight:500;">人</span></div>
+                ${createDiffBadgeHtml(p.diffSupporters, '人')}
+              </div>
+            </div>
+
+            ${breakdownHtml}
+          </div>
+        `;
+
+        grid.appendChild(card);
+      });
+    }
+
+    /**
+     * 日次推移セクションのプルダウン選択肢を初期化する
+     */
+    function populateHistoryFilter(columns) {
+      const select = document.getElementById('historyFilter');
+      const currentVal = select.value || 'total';
+      select.innerHTML = `
+        <option value="total">【全プロジェクト総計（2サイト合算）】</option>
+        <option value="total_kf">　├ こどもふるさと便 合計（7プロジェクト）</option>
+        <option value="total_gcf">　└ ふるさとチョイス（GCF）合計</option>
+      `;
+
+      columns.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.key;
+        opt.textContent = c.title;
+        select.appendChild(opt);
+      });
+
+      select.value = currentVal;
+    }
+
+    /**
+     * 日次推移のバーチャートとテーブルを描画する
+     */
+    function renderHistorySection() {
+      if (!currentData || !Array.isArray(currentData.history)) return;
+
+      const filterKey = document.getElementById('historyFilter').value;
+      const history = currentData.history;
+
+      // 選択された対象の日次データを抽出
+      const points = history.map(day => {
+        if (filterKey === 'total') {
+          return {
+            date: day.date,
+            amount: day.totalAmount,
+            diffAmount: day.diffAmount,
+            supporters: day.totalSupporters,
+            diffSupporters: day.diffSupporters,
+          };
+        } else if (filterKey === 'total_kf' || filterKey === 'total_gcf') {
+          const siteTotals = calcSiteTotalsFromDayItems(day.items || {});
+          const target = filterKey === 'total_kf' ? siteTotals.kf : siteTotals.gcf;
+          return {
+            date: day.date,
+            amount: target.amount,
+            diffAmount: target.diffAmount,
+            supporters: target.supporters,
+            diffSupporters: target.diffSupporters,
+          };
+        } else {
+          const item = (day.items && day.items[filterKey]) || {};
+          return {
+            date: day.date,
+            amount: item.amount !== null && item.amount !== undefined ? item.amount : 0,
+            diffAmount: item.diffAmount,
+            supporters: item.supporters !== null && item.supporters !== undefined ? item.supporters : 0,
+            diffSupporters: item.diffSupporters,
+          };
+        }
+      });
+
+      // 1. バーチャート描画（直近14日分）
+      const chartBars = document.getElementById('chartBars');
+      chartBars.innerHTML = '';
+      const recentPoints = points.slice(-14);
+      const maxAmt = Math.max(1, ...recentPoints.map(p => p.amount || 0));
+
+      recentPoints.forEach(pt => {
+        const heightPct = Math.max(6, Math.round(((pt.amount || 0) / maxAmt) * 115));
+        const shortDate = pt.date.slice(5).replace('-', '/');
+        const col = document.createElement('div');
+        col.className = 'bar-col';
+        col.innerHTML = `
+          <div class="bar-val">${formatCompactYen(pt.amount || 0)}</div>
+          <div class="bar-fill" style="height:${heightPct}px" title="${pt.date}: ${(pt.amount || 0).toLocaleString()}円"></div>
+          <div class="bar-date">${shortDate}</div>
+        `;
+        chartBars.appendChild(col);
+      });
+
+      // 2. テーブル描画（新しい日付が上に来るように降順表示）
+      const tbody = document.getElementById('historyTableBody');
+      tbody.innerHTML = '';
+
+      [...points].reverse().forEach(pt => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${pt.date.replace(/-/g, '/')}</td>
+          <td style="font-weight:700;">${Number(pt.amount || 0).toLocaleString()}円</td>
+          <td>${createDiffBadgeHtml(pt.diffAmount, '円')}</td>
+          <td style="font-weight:700;">${Number(pt.supporters || 0).toLocaleString()}人</td>
+          <td>${createDiffBadgeHtml(pt.diffSupporters, '人')}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    /**
+     * 前日比バッジのHTMLを生成するヘルパー
+     */
+    function createDiffBadgeHtml(val, unit) {
+      if (val === null || val === undefined || val === '') {
+        return `<span class="diff-badge diff-zero">前日比 -</span>`;
+      }
+      const num = Number(val);
+      if (num > 0) {
+        return `<span class="diff-badge diff-plus">前日比 +${num.toLocaleString()}${unit}</span>`;
+      } else if (num < 0) {
+        return `<span class="diff-badge diff-minus">前日比 ${num.toLocaleString()}${unit}</span>`;
+      } else {
+        return `<span class="diff-badge diff-zero">前日比 ±0${unit}</span>`;
+      }
+    }
+
+    function applyDiffBadge(el, val, unit) {
+      el.outerHTML = createDiffBadgeHtml(val, unit).replace('<span ', `<span id="${el.id}" `);
+    }
+
+    /**
+     * グラフ表示用に金額を「2,718万円」「94万円」のようにコンパクトに整形する
+     */
+    function formatCompactYen(amount) {
+      if (amount >= 10000) {
+        return Math.round(amount / 10000).toLocaleString() + '万円';
+      }
+      return amount.toLocaleString() + '円';
+    }
+
+    /**
+     * 通知バナーを表示する
+     */
+    function showStatus(msg, type = 'info', autoHideMs = 0) {
+      const banner = document.getElementById('statusBanner');
+      banner.textContent = msg;
+      banner.className = `status-banner ${type}`;
+      if (autoHideMs > 0) {
+        setTimeout(() => {
+          banner.className = 'status-banner';
+        }, autoHideMs);
+      }
+    }
+
+    /**
+     * 設定モーダルの開閉・保存・接続テスト
+     */
+    function openSettingsModal() {
+      document.getElementById('gasUrlInput').value = getGasUrl();
+      document.getElementById('modalTestResult').textContent = '';
+      document.getElementById('settingsModal').classList.add('open');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    async function testGasConnection() {
+      const url = document.getElementById('gasUrlInput').value.trim();
+      const resEl = document.getElementById('modalTestResult');
+      if (!url) {
+        resEl.style.color = '#c62828';
+        resEl.textContent = 'URLを入力してください。';
+        return;
+      }
+      resEl.style.color = '#0d47a1';
+      resEl.textContent = '接続テスト中...';
+      try {
+        const res = await fetch(`${url}?action=ping`);
+        const json = await res.json();
+        if (json.success) {
+          resEl.style.color = '#1b5e20';
+          resEl.textContent = '✅ 接続成功: ' + (json.data.message || 'OK');
+        } else {
+          throw new Error(json.error || '応答エラー');
+        }
+      } catch (err) {
+        resEl.style.color = '#c62828';
+        resEl.textContent = '❌ 接続失敗: ' + err.message;
+      }
+    }
+
+    function saveGasUrl() {
+      const url = document.getElementById('gasUrlInput').value.trim();
+      if (url) {
+        localStorage.setItem(STORAGE_KEY_URL, url);
+      } else {
+        localStorage.removeItem(STORAGE_KEY_URL);
+      }
+      closeSettingsModal();
+      fetchDashboardData(true);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>

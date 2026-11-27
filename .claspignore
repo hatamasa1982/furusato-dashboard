@@ -1,0 +1,5 @@
+# GitHub Pages用のHTMLやドキュメントはGASへpushしない
+index.html
+README.md
+.git/**
+.gitignore
