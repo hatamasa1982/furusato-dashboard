@@ -12,27 +12,27 @@ const CONFIG = {
   TRIGGER_HOUR: 8, // 毎朝8時〜9時の間に実行
   GCF_ASAHIKAWA_URL: 'https://www.furusato-tax.jp/gcf/5359',
   PROJECTS: [
-    { id: 'asahikawa',      name: '北海道旭川市｜旭川産米（お米）',       shortName: '旭川市（お米・合算）', hasGcf: true },
-    { id: 'asahikawa-milk', name: '北海道旭川市｜ロングライフ牛乳',       shortName: '旭川市（牛乳）' },
-    { id: 'otofuke',        name: '北海道音更町｜音更の農業（カレー）',   shortName: '音更町（カレー）' },
-    { id: 'noto',           name: '石川県能登町｜能登の里山里海（お魚）', shortName: '能登町（お魚）' },
-    { id: 'tsushima',       name: '長崎県対馬市｜対馬の海（お魚）',       shortName: '対馬市（お魚）' },
-    { id: 'iki',            name: '長崎県壱岐市｜壱岐のワクワク体験',     shortName: '壱岐市（体験）' },
-    { id: 'miyakonojo',     name: '宮崎県都城市｜都城のお肉',             shortName: '都城市（お肉）' },
+    { id: 'asahikawa', name: '北海道旭川市｜旭川産米（お米）', shortName: '旭川市（お米・合算）', hasGcf: true },
+    { id: 'asahikawa-milk', name: '北海道旭川市｜ロングライフ牛乳', shortName: '旭川市（牛乳）' },
+    { id: 'otofuke', name: '北海道音更町｜音更の農業（カレー）', shortName: '音更町（カレー）' },
+    { id: 'noto', name: '石川県能登町｜能登の里山里海（お魚）', shortName: '能登町（お魚）' },
+    { id: 'tsushima', name: '長崎県対馬市｜対馬の海（お魚）', shortName: '対馬市（お魚）' },
+    { id: 'iki', name: '長崎県壱岐市｜壱岐のワクワク体験', shortName: '壱岐市（体験）' },
+    { id: 'miyakonojo', name: '宮崎県都城市｜都城のお肉', shortName: '都城市（お肉）' },
   ],
 };
 
 // 日次推移シートに横に並べるブロック定義（各ブロック4列）
 const SHEET_COLUMNS = [
-  { key: 'asahikawa',      title: '旭川市（お米・合算）',     color: '#e8f5e9' },
-  { key: 'asahikawa_kf',   title: '└ 内訳：こどもふるさと便', color: '#f1f8e9' },
-  { key: 'asahikawa_gcf',  title: '└ 内訳：ふるさとチョイス', color: '#f1f8e9' },
-  { key: 'asahikawa-milk', title: '旭川市（牛乳）',           color: '#e3f2fd' },
-  { key: 'otofuke',        title: '音更町（カレー）',         color: '#fce4ec' },
-  { key: 'noto',           title: '能登町（お魚）',           color: '#fffde7' },
-  { key: 'tsushima',       title: '対馬市（お魚）',           color: '#ede7f6' },
-  { key: 'iki',            title: '壱岐市（体験）',           color: '#e0f7fa' },
-  { key: 'miyakonojo',     title: '都城市（お肉）',           color: '#fff3e0' },
+  { key: 'asahikawa', title: '旭川市（お米・合算）', color: '#e8f5e9' },
+  { key: 'asahikawa_kf', title: '└ 内訳：こどもふるさと便', color: '#f1f8e9' },
+  { key: 'asahikawa_gcf', title: '└ 内訳：ふるさとチョイス', color: '#f1f8e9' },
+  { key: 'asahikawa-milk', title: '旭川市（牛乳）', color: '#e3f2fd' },
+  { key: 'otofuke', title: '音更町（カレー）', color: '#fce4ec' },
+  { key: 'noto', title: '能登町（お魚）', color: '#fffde7' },
+  { key: 'tsushima', title: '対馬市（お魚）', color: '#ede7f6' },
+  { key: 'iki', title: '壱岐市（体験）', color: '#e0f7fa' },
+  { key: 'miyakonojo', title: '都城市（お肉）', color: '#fff3e0' },
 ];
 
 // ============================================================================
@@ -41,19 +41,41 @@ const SHEET_COLUMNS = [
 
 /**
  * GETリクエストハンドラー
- * - ?action=get     : スプレッドシートに記録済みの最新データ＆日次推移を返す
- * - ?action=refresh : Webサイトから最新データを再取得してシートを更新（メール通知なし）し、最新データを返す
- * - ?action=ping    : 接続テスト用
+ * - ?action=get&pin=...     : スプレッドシートに記録済みの最新データ＆日次推移を返す
+ * - ?action=refresh&pin=... : Webサイトから最新データを再取得してシートを更新（メール通知なし）し、最新データを返す
+ * - ?action=verify&pin=...  : 暗証番号の照合のみ行う
+ * - ?action=ping            : 接続テスト用
  */
 function doGet(e) {
   try {
+    const props = PropertiesService.getScriptProperties();
+    if (e && e.parameter && e.parameter.setEmail) {
+      props.setProperty('NOTIFY_EMAIL', e.parameter.setEmail);
+      return ContentService.createTextOutput(JSON.stringify({ success: true, saved: true }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    // 暗証番号が未設定の場合のみ、初回セットアップ用パラメータを受け付ける
+    if (e && e.parameter && e.parameter.initPin) {
+      if (props.getProperty('ACCESS_PIN')) {
+        return ContentService.createTextOutput(JSON.stringify({ success: false, error: '暗証番号は既に設定済みです。' }))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      props.setProperty('ACCESS_PIN', String(e.parameter.initPin).trim());
+      return ContentService.createTextOutput(JSON.stringify({ success: true, pinInitialized: true }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     const action = (e && e.parameter && e.parameter.action) || 'get';
-    const result = handleApiAction_(action);
+    const pin = (e && e.parameter && e.parameter.pin) || '';
+    const result = handleApiAction_(action, pin);
     return ContentService.createTextOutput(JSON.stringify({ success: true, data: result }))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.message || String(err) }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify({
+      success: false,
+      authError: Boolean(err && err.isAuthError),
+      error: err.message || String(err),
+    })).setMimeType(ContentService.MimeType.JSON);
   }
 }
 
@@ -63,25 +85,54 @@ function doGet(e) {
 function doPost(e) {
   try {
     let action = 'get';
+    let pin = '';
     if (e && e.postData && e.postData.contents) {
       const body = JSON.parse(e.postData.contents);
       action = body.action || 'get';
+      pin = body.pin || '';
     }
-    const result = handleApiAction_(action);
+    const result = handleApiAction_(action, pin);
     return ContentService.createTextOutput(JSON.stringify({ success: true, data: result }))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.message || String(err) }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify({
+      success: false,
+      authError: Boolean(err && err.isAuthError),
+      error: err.message || String(err),
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+/**
+ * 暗証番号を検証する（スクリプトプロパティ ACCESS_PIN と照合）
+ */
+function verifyPin_(pin) {
+  const savedPin = PropertiesService.getScriptProperties().getProperty('ACCESS_PIN');
+  if (!savedPin) {
+    const err = new Error('暗証番号が未設定です。スクリプトプロパティ ACCESS_PIN を設定してください。');
+    err.isAuthError = true;
+    throw err;
+  }
+  if (String(pin || '').trim() !== String(savedPin).trim()) {
+    const err = new Error('暗証番号が正しくありません。');
+    err.isAuthError = true;
+    throw err;
   }
 }
 
 /**
  * APIアクションの振り分け処理
  */
-function handleApiAction_(action) {
+function handleApiAction_(action, pin) {
   if (action === 'ping') {
     return { status: 'ok', message: 'こどもふるさと便 寄付データAPIに接続できました。' };
+  }
+
+  // ping 以外のすべてのアクションで暗証番号を検証
+  verifyPin_(pin);
+
+  if (action === 'verify') {
+    return { verified: true };
   }
 
   if (action === 'refresh') {
@@ -230,17 +281,17 @@ function getDashboardData_() {
     spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${CONFIG.SPREADSHEET_ID}/edit`,
     summary: latest
       ? {
-          totalAmount: latest.totalAmount,
-          diffAmount: latest.diffAmount,
-          totalSupporters: latest.totalSupporters,
-          diffSupporters: latest.diffSupporters,
-        }
+        totalAmount: latest.totalAmount,
+        diffAmount: latest.diffAmount,
+        totalSupporters: latest.totalSupporters,
+        diffSupporters: latest.diffSupporters,
+      }
       : {
-          totalAmount: 0,
-          diffAmount: null,
-          totalSupporters: 0,
-          diffSupporters: null,
-        },
+        totalAmount: 0,
+        diffAmount: null,
+        totalSupporters: 0,
+        diffSupporters: null,
+      },
     projects: projects,
     columns: SHEET_COLUMNS,
     history: history,

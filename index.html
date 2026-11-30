@@ -676,9 +676,141 @@
         grid-template-columns: 1fr;
       }
     }
+
+    /* =========================================================
+       8. 暗証番号ロック画面
+       ========================================================= */
+    body:not(.unlocked) header,
+    body:not(.unlocked) main {
+      display: none;
+    }
+
+    .auth-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #fdfaf4 0%, #f1f8e9 100%);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      z-index: 300;
+    }
+
+    body.unlocked .auth-overlay {
+      display: none;
+    }
+
+    .auth-card {
+      background: var(--bg-card);
+      width: 100%;
+      max-width: 400px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      padding: 32px 26px;
+      box-shadow: 0 12px 32px rgba(46, 125, 50, 0.1);
+      text-align: center;
+    }
+
+    .auth-logo {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 14px;
+      background: var(--primary-light);
+      color: var(--primary);
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      font-size: 1.7rem;
+    }
+
+    .auth-card h2 {
+      font-size: 1.2rem;
+      margin-bottom: 6px;
+      color: var(--text-main);
+    }
+
+    .auth-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+
+    .pin-input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      font-size: 1.35rem;
+      letter-spacing: 0.35em;
+      text-align: center;
+      font-weight: 700;
+      color: var(--text-main);
+      background: #fff;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .pin-input:focus {
+      border-color: var(--primary);
+    }
+
+    .auth-remember {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin: 14px 0 18px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .auth-submit-btn {
+      width: 100%;
+      justify-content: center;
+      padding: 12px 18px;
+      font-size: 0.95rem;
+    }
+
+    .auth-error {
+      min-height: 20px;
+      margin-top: 12px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #c62828;
+    }
   </style>
 </head>
 <body>
+
+  <!-- =========================================================
+       暗証番号ロック画面
+       ========================================================= -->
+  <div id="authOverlay" class="auth-overlay">
+    <form class="auth-card" onsubmit="handleAuthSubmit(event)">
+      <div class="auth-logo">🔒</div>
+      <h2>こどもふるさと便 ダッシュボード</h2>
+      <p id="authDesc" class="auth-desc">暗証番号（6桁）を入力してください</p>
+      <input
+        id="pinInput"
+        type="password"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        maxlength="6"
+        autocomplete="one-time-code"
+        class="pin-input"
+        placeholder="••••••"
+        required
+      />
+      <label class="auth-remember">
+        <input id="rememberPinCheck" type="checkbox" checked />
+        <span>この端末に暗証番号を記憶する</span>
+      </label>
+      <button id="authSubmitBtn" type="submit" class="btn btn-primary auth-submit-btn">
+        🔓 ロックを解除する
+      </button>
+      <div id="authError" class="auth-error"></div>
+    </form>
+  </div>
 
   <!-- =========================================================
        ヘッダーエリア
@@ -705,6 +837,9 @@
         </a>
         <button class="btn" onclick="openSettingsModal()" title="API設定">
           ⚙️ 設定
+        </button>
+        <button class="btn" onclick="lockDashboard()" title="ダッシュボードをロックする">
+          🔒 ロック
         </button>
       </div>
     </div>
@@ -859,6 +994,7 @@
     const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyjd8UlI7TrVovNoPpORYQyKEgyvxmP0NOSDA5bYZvQqkZBK60AzECvPJ_42JlSeZ9c/exec';
     const STORAGE_KEY_URL = 'furusato_dashboard_gas_url';
     const STORAGE_KEY_CACHE = 'furusato_dashboard_cache_v1';
+    const STORAGE_KEY_PIN = 'furusato_dashboard_pin_v1';
 
     // 各プロジェクトのテーマカラー
     const PROJECT_COLORS = {
@@ -873,25 +1009,125 @@
 
     // 現在表示中のダッシュボードデータ
     let currentData = null;
+    // 現在のセッションで認証済みの暗証番号
+    let activePin = '';
+
+    /**
+     * 保存されている暗証番号を取得する（localStorage優先、次にsessionStorage）
+     */
+    function getSavedPin() {
+      return localStorage.getItem(STORAGE_KEY_PIN) || sessionStorage.getItem(STORAGE_KEY_PIN) || '';
+    }
+
+    /**
+     * 暗証番号を保存する
+     */
+    function savePin(pin, remember) {
+      activePin = pin;
+      sessionStorage.setItem(STORAGE_KEY_PIN, pin);
+      if (remember) {
+        localStorage.setItem(STORAGE_KEY_PIN, pin);
+      } else {
+        localStorage.removeItem(STORAGE_KEY_PIN);
+      }
+    }
+
+    /**
+     * 保存されている暗証番号を削除してロック画面に戻す
+     */
+    function lockDashboard(errorMsg = '') {
+      activePin = '';
+      currentData = null;
+      localStorage.removeItem(STORAGE_KEY_PIN);
+      sessionStorage.removeItem(STORAGE_KEY_PIN);
+      document.body.classList.remove('unlocked');
+
+      const pinInput = document.getElementById('pinInput');
+      const authError = document.getElementById('authError');
+      const authDesc = document.getElementById('authDesc');
+      if (pinInput) {
+        pinInput.value = '';
+        pinInput.focus();
+      }
+      if (authDesc) {
+        authDesc.textContent = '暗証番号（6桁）を入力してください';
+      }
+      if (authError) {
+        authError.textContent = errorMsg;
+      }
+    }
 
     /**
      * ページ読み込み時の初期化処理
      */
     window.addEventListener('DOMContentLoaded', () => {
-      // 1. ローカルキャッシュがあれば待ち時間ゼロで即座に表示（SWR方式）
-      const cached = localStorage.getItem(STORAGE_KEY_CACHE);
-      if (cached) {
-        try {
-          currentData = JSON.parse(cached);
-          renderDashboard(currentData);
-        } catch (e) {
-          console.warn('キャッシュ読み込みエラー:', e);
-        }
+      const savedPin = getSavedPin();
+      if (savedPin) {
+        // 保存済みの暗証番号がある場合は、自動でGAS認証＋データ取得を実行
+        document.getElementById('pinInput').value = savedPin;
+        unlockWithPin(savedPin, Boolean(localStorage.getItem(STORAGE_KEY_PIN)), true);
+      } else {
+        document.getElementById('pinInput').focus();
+      }
+    });
+
+    /**
+     * 暗証番号フォーム送信時の処理
+     */
+    function handleAuthSubmit(event) {
+      event.preventDefault();
+      const pin = document.getElementById('pinInput').value.trim();
+      const remember = document.getElementById('rememberPinCheck').checked;
+      if (!pin) {
+        document.getElementById('authError').textContent = '暗証番号を入力してください。';
+        return;
+      }
+      unlockWithPin(pin, remember, false);
+    }
+
+    /**
+     * GASに暗証番号を送信して認証＆データ取得を行う
+     */
+    async function unlockWithPin(pin, remember, isAuto = false) {
+      const btn = document.getElementById('authSubmitBtn');
+      const authError = document.getElementById('authError');
+      const authDesc = document.getElementById('authDesc');
+
+      btn.disabled = true;
+      btn.textContent = '確認中...';
+      authError.textContent = '';
+      if (isAuto) {
+        authDesc.textContent = '保存済みの認証情報を確認しています...';
       }
 
-      // 2. 裏でスプレッドシートの最新データを取得して同期
-      fetchDashboardData(false);
-    });
+      try {
+        const url = getGasUrl();
+        const res = await fetch(`${url}?action=get&pin=${encodeURIComponent(pin)}`, { method: 'GET' });
+        const json = await res.json();
+
+        if (!json.success) {
+          if (json.authError) {
+            lockDashboard(isAuto ? '保存されていた暗証番号が無効です。再度入力してください。' : (json.error || '暗証番号が正しくありません。'));
+            return;
+          }
+          throw new Error(json.error || 'データ取得に失敗しました');
+        }
+
+        // 認証成功：PINを保存し、ダッシュボードを表示
+        savePin(pin, remember);
+        currentData = json.data;
+        localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify(currentData));
+        document.body.classList.add('unlocked');
+        renderDashboard(currentData);
+      } catch (err) {
+        console.error(err);
+        authError.textContent = '通信エラー: ' + err.message;
+        authDesc.textContent = '暗証番号（6桁）を入力してください';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔓 ロックを解除する';
+      }
+    }
 
     /**
      * 現在有効なGAS URLを取得する
@@ -905,14 +1141,23 @@
      */
     async function fetchDashboardData(showBanner = false) {
       const url = getGasUrl();
+      const pin = activePin || getSavedPin();
+      if (!pin) {
+        lockDashboard();
+        return;
+      }
       if (showBanner) {
         showStatus('スプレッドシートからデータを読み込んでいます...', 'info');
       }
 
       try {
-        const res = await fetch(`${url}?action=get`, { method: 'GET' });
+        const res = await fetch(`${url}?action=get&pin=${encodeURIComponent(pin)}`, { method: 'GET' });
         const json = await res.json();
         if (!json.success) {
+          if (json.authError) {
+            lockDashboard(json.error || '暗証番号が正しくありません。');
+            return;
+          }
           throw new Error(json.error || 'データ取得に失敗しました');
         }
 
@@ -934,6 +1179,12 @@
      * 各Webサイトからリアルタイム取得してスプレッドシートと画面を更新（メール通知は送らない）
      */
     async function refreshLiveDonations() {
+      const pin = activePin || getSavedPin();
+      if (!pin) {
+        lockDashboard();
+        return;
+      }
+
       const btn = document.getElementById('refreshBtn');
       const icon = document.getElementById('refreshIcon');
       const label = document.getElementById('refreshLabel');
@@ -945,9 +1196,13 @@
 
       try {
         const url = getGasUrl();
-        const res = await fetch(`${url}?action=refresh`, { method: 'GET' });
+        const res = await fetch(`${url}?action=refresh&pin=${encodeURIComponent(pin)}`, { method: 'GET' });
         const json = await res.json();
         if (!json.success) {
+          if (json.authError) {
+            lockDashboard(json.error || '暗証番号が正しくありません。');
+            return;
+          }
           throw new Error(json.error || '最新データの取得に失敗しました');
         }
 
