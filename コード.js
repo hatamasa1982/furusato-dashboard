@@ -9,7 +9,7 @@ const CONFIG = {
   SPREADSHEET_ID: '1EonibOtz__FqNiLItEpUjJL43hB4TUZpAUHLAhL9rWk',
   SUMMARY_SHEET_NAME: 'サマリー',
   HISTORY_SHEET_NAME: '寄付推移',
-  TRIGGER_HOUR: 8, // 毎朝8時〜9時の間に実行
+  TRIGGER_HOUR: 23, // 毎晩23時〜24時の間に実行
   GCF_ASAHIKAWA_URL: 'https://www.furusato-tax.jp/gcf/5359',
   PROJECTS: [
     { id: 'asahikawa', name: '北海道旭川市｜旭川産米（お米）', shortName: '旭川市（お米・合算）', hasGcf: true },
