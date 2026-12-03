@@ -855,7 +855,7 @@
     <!-- 1. 全体サマリー -->
     <section class="summary-section">
       <div class="summary-header">
-        <h2>✨ 全プロジェクト総計（7自治体・プロジェクト）</h2>
+        <h2 id="summaryHeading">✨ 全プロジェクト総計</h2>
         <span id="latestDatePill" class="date-pill">集計日: ----/--/--</span>
       </div>
 
@@ -884,7 +884,7 @@
           <!-- こどもふるさと便 合計 -->
           <div class="breakdown-card">
             <div class="bd-head">
-              <span>🌱 こどもふるさと便 合計（7プロジェクト）</span>
+              <span id="kfTotalHeading">🌱 こどもふるさと便 合計</span>
               <span id="kfTotalShareBadge" class="ext-link">---%</span>
             </div>
             <div class="bd-metrics">
@@ -930,7 +930,7 @@
     <!-- 2. プロジェクト別カード一覧 -->
     <h2 class="section-title">🗾 プロジェクト別の寄付状況</h2>
     <div id="projectsGrid" class="projects-grid">
-      <!-- JavaScriptで7プロジェクトのカードを描画します -->
+      <!-- JavaScriptで全プロジェクトのカードを描画します -->
     </div>
 
     <!-- 3. 日次推移グラフ＆履歴一覧表 -->
@@ -996,7 +996,7 @@
     const STORAGE_KEY_CACHE = 'furusato_dashboard_cache_v1';
     const STORAGE_KEY_PIN = 'furusato_dashboard_pin_v1';
 
-    // 各プロジェクトのテーマカラー
+    // 各プロジェクトのテーマカラー（初期7プロジェクト＋追加プロジェクト用パレット）
     const PROJECT_COLORS = {
       'asahikawa':      '#2e7d32', // 旭川市（お米）: グリーン
       'asahikawa-milk': '#1976d2', // 旭川市（牛乳）: ブルー
@@ -1006,6 +1006,16 @@
       'iki':            '#00897b', // 壱岐市（体験）: ティール
       'miyakonojo':     '#ef6c00', // 都城市（お肉）: オレンジ
     };
+
+    const EXTRA_COLORS = [
+      '#3949ab', '#8e24aa', '#00838f', '#c0ca33', '#f4511e', '#039be5', '#43a047', '#e53935',
+    ];
+
+    function getProjectColor(projectId, index = 0) {
+      if (PROJECT_COLORS[projectId]) return PROJECT_COLORS[projectId];
+      const extraIdx = Math.max(0, index - Object.keys(PROJECT_COLORS).length);
+      return EXTRA_COLORS[extraIdx % EXTRA_COLORS.length];
+    }
 
     // 現在表示中のダッシュボードデータ
     let currentData = null;
@@ -1192,7 +1202,7 @@
       btn.disabled = true;
       icon.classList.add('spinning');
       label.textContent = '各サイトから最新データを取得中...';
-      showStatus('こどもふるさと便（7サイト）＋ふるさとチョイスから最新の寄付額を取得しています（約5〜10秒かかります）...', 'info');
+      showStatus('こどもふるさと便（全プロジェクト）＋ふるさとチョイスから最新の寄付額を取得しています（約5〜15秒かかります）...', 'info');
 
       try {
         const url = getGasUrl();
@@ -1227,6 +1237,9 @@
       if (!data) return;
 
       // ヘッダー情報
+      const projectCount = Array.isArray(data.projects) ? data.projects.length : 0;
+      document.getElementById('summaryHeading').textContent = `✨ 全プロジェクト総計（${projectCount}自治体・プロジェクト）`;
+      document.getElementById('kfTotalHeading').textContent = `🌱 こどもふるさと便 合計（${projectCount}プロジェクト）`;
       document.getElementById('lastFetchedText').textContent = `最終同期: ${data.fetchedAt || '-'}`;
       document.getElementById('latestDatePill').textContent = `集計日: ${(data.latestDate || '').replace(/-/g, '/')}`;
       if (data.spreadsheetUrl) {
@@ -1251,7 +1264,7 @@
       renderProjectCards(data.projects || []);
 
       // 3. 日次推移フィルター＆グラフ・テーブル
-      populateHistoryFilter(data.columns || []);
+      populateHistoryFilter(data.columns || [], projectCount);
       renderHistorySection();
     }
 
@@ -1259,15 +1272,17 @@
      * 1日分のitemsオブジェクトから「こどもふるさと便合計」と「ふるさとチョイス合計」を算出する
      */
     function calcSiteTotalsFromDayItems(items) {
-      const kfKeys = ['asahikawa_kf', 'asahikawa-milk', 'otofuke', 'noto', 'tsushima', 'iki', 'miyakonojo'];
       let kfAmount = 0;
       let kfSupporters = 0;
       let kfDiffAmount = 0;
       let kfDiffSupporters = 0;
       let hasKfDiff = false;
 
-      kfKeys.forEach(k => {
-        const it = (items && items[k]) || {};
+      // 合算行（asahikawa）とGCF内訳（asahikawa_gcf）を除く全プロジェクトをこどもふるさと便として集計
+      const excludeKeys = new Set(['asahikawa', 'asahikawa_gcf']);
+      Object.keys(items || {}).forEach(k => {
+        if (excludeKeys.has(k)) return;
+        const it = items[k] || {};
         if (it.amount !== null && it.amount !== undefined) {
           kfAmount += Number(it.amount);
         }
@@ -1342,8 +1357,8 @@
 
       if (!grandTotal || grandTotal <= 0) return;
 
-      projects.forEach(p => {
-        const color = PROJECT_COLORS[p.id] || '#2e7d32';
+      projects.forEach((p, idx) => {
+        const color = getProjectColor(p.id, idx);
         const pct = Math.max(0, (p.amount / grandTotal) * 100);
 
         const seg = document.createElement('div');
@@ -1361,14 +1376,14 @@
     }
 
     /**
-     * 7プロジェクトのカード一覧を描画する
+     * 全プロジェクトのカード一覧を描画する
      */
     function renderProjectCards(projects) {
       const grid = document.getElementById('projectsGrid');
       grid.innerHTML = '';
 
-      projects.forEach(p => {
-        const color = PROJECT_COLORS[p.id] || '#2e7d32';
+      projects.forEach((p, idx) => {
+        const color = getProjectColor(p.id, idx);
         const card = document.createElement('article');
         card.className = 'project-card' + (p.hasGcf ? ' featured' : '');
 
@@ -1434,12 +1449,13 @@
     /**
      * 日次推移セクションのプルダウン選択肢を初期化する
      */
-    function populateHistoryFilter(columns) {
+    function populateHistoryFilter(columns, projectCount = 0) {
       const select = document.getElementById('historyFilter');
       const currentVal = select.value || 'total';
+      const countLabel = projectCount > 0 ? `${projectCount}プロジェクト` : '全プロジェクト';
       select.innerHTML = `
         <option value="total">【全プロジェクト総計（2サイト合算）】</option>
-        <option value="total_kf">　├ こどもふるさと便 合計（7プロジェクト）</option>
+        <option value="total_kf">　├ こどもふるさと便 合計（${countLabel}）</option>
         <option value="total_gcf">　└ ふるさとチョイス（GCF）合計</option>
       `;
 

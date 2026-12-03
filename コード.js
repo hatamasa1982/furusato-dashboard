@@ -10,30 +10,27 @@ const CONFIG = {
   SUMMARY_SHEET_NAME: 'サマリー',
   HISTORY_SHEET_NAME: '寄付推移',
   TRIGGER_HOUR: 23, // 毎晩23時〜24時の間に実行
+  PROJECTS_LIST_URL: 'https://kodomo-furusato.com/projects',
   GCF_ASAHIKAWA_URL: 'https://www.furusato-tax.jp/gcf/5359',
-  PROJECTS: [
-    { id: 'asahikawa', name: '北海道旭川市｜旭川産米（お米）', shortName: '旭川市（お米・合算）', hasGcf: true },
-    { id: 'asahikawa-milk', name: '北海道旭川市｜ロングライフ牛乳', shortName: '旭川市（牛乳）' },
-    { id: 'otofuke', name: '北海道音更町｜音更の農業（カレー）', shortName: '音更町（カレー）' },
-    { id: 'noto', name: '石川県能登町｜能登の里山里海（お魚）', shortName: '能登町（お魚）' },
-    { id: 'tsushima', name: '長崎県対馬市｜対馬の海（お魚）', shortName: '対馬市（お魚）' },
-    { id: 'iki', name: '長崎県壱岐市｜壱岐のワクワク体験', shortName: '壱岐市（体験）' },
-    { id: 'miyakonojo', name: '宮崎県都城市｜都城のお肉', shortName: '都城市（お肉）' },
+  // 初期7プロジェクトの定義（表示名・並び順・GCF合算設定を維持）
+  // 新しく公開されるプロジェクトは一覧ページから自動検出して末尾に追加します
+  BASE_PROJECTS: [
+    { id: 'asahikawa', name: '北海道旭川市｜旭川産米（お米）', shortName: '旭川市（お米・合算）', hasGcf: true, sheetColor: '#e8f5e9' },
+    { id: 'asahikawa-milk', name: '北海道旭川市｜ロングライフ牛乳', shortName: '旭川市（牛乳）', sheetColor: '#e3f2fd' },
+    { id: 'otofuke', name: '北海道音更町｜音更の農業（カレー）', shortName: '音更町（カレー）', sheetColor: '#fce4ec' },
+    { id: 'noto', name: '石川県能登町｜能登の里山里海（お魚）', shortName: '能登町（お魚）', sheetColor: '#fffde7' },
+    { id: 'tsushima', name: '長崎県対馬市｜対馬の海（お魚）', shortName: '対馬市（お魚）', sheetColor: '#ede7f6' },
+    { id: 'iki', name: '長崎県壱岐市｜壱岐のワクワク体験', shortName: '壱岐市（体験）', sheetColor: '#e0f7fa' },
+    { id: 'miyakonojo', name: '宮崎県都城市｜都城のお肉', shortName: '都城市（お肉）', sheetColor: '#fff3e0' },
   ],
 };
 
-// 日次推移シートに横に並べるブロック定義（各ブロック4列）
-const SHEET_COLUMNS = [
-  { key: 'asahikawa', title: '旭川市（お米・合算）', color: '#e8f5e9' },
-  { key: 'asahikawa_kf', title: '└ 内訳：こどもふるさと便', color: '#f1f8e9' },
-  { key: 'asahikawa_gcf', title: '└ 内訳：ふるさとチョイス', color: '#f1f8e9' },
-  { key: 'asahikawa-milk', title: '旭川市（牛乳）', color: '#e3f2fd' },
-  { key: 'otofuke', title: '音更町（カレー）', color: '#fce4ec' },
-  { key: 'noto', title: '能登町（お魚）', color: '#fffde7' },
-  { key: 'tsushima', title: '対馬市（お魚）', color: '#ede7f6' },
-  { key: 'iki', title: '壱岐市（体験）', color: '#e0f7fa' },
-  { key: 'miyakonojo', title: '都城市（お肉）', color: '#fff3e0' },
+// 新規プロジェクト追加時に自動割り当てするシートヘッダー背景色
+const EXTRA_SHEET_COLORS = [
+  '#e8eaf6', '#f3e5f5', '#e0f2f1', '#fff8e1', '#fbe9e7', '#e1f5fe', '#f1f8e9', '#fce4ec',
 ];
+
+const CATALOG_CACHE_KEY = 'PROJECT_CATALOG_CACHE';
 
 // ============================================================================
 // Web API エンドポイント（GitHub Pages Webアプリ連携用）
@@ -156,17 +153,20 @@ function handleApiAction_(action, pin) {
  */
 function getDashboardData_() {
   const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  let historySheet = getOrInitHorizontalSheet_(ss, CONFIG.HISTORY_SHEET_NAME);
+  let projectCatalog = getCachedProjects_();
+  let historySheet = ss.getSheetByName(CONFIG.HISTORY_SHEET_NAME);
 
-  // もしシートにまだ1行もデータがなければ、初回取得（メール通知なし）を実行する
-  if (historySheet.getLastRow() < 3) {
+  // もしシートが存在しない、またはまだ1行もデータがなければ、初回取得（メール通知なし）を実行する
+  if (!historySheet || historySheet.getLastRow() < 3) {
     recordDailyDonations({ skipEmail: true });
-    historySheet = getOrInitHorizontalSheet_(ss, CONFIG.HISTORY_SHEET_NAME);
+    projectCatalog = getCachedProjects_();
+    historySheet = ss.getSheetByName(CONFIG.HISTORY_SHEET_NAME);
   }
 
+  const sheetColumns = readSheetColumns_(historySheet, projectCatalog);
   const lastRow = historySheet.getLastRow();
-  const totalCols = 1 + SHEET_COLUMNS.length * 4;
-  const rawRows = lastRow >= 3
+  const totalCols = 1 + sheetColumns.length * 4;
+  const rawRows = lastRow >= 3 && sheetColumns.length > 0
     ? historySheet.getRange(3, 1, lastRow - 2, totalCols).getValues()
     : [];
 
@@ -178,8 +178,9 @@ function getDashboardData_() {
     if (!dateStr) continue;
 
     const items = {};
-    for (let b = 0; b < SHEET_COLUMNS.length; b++) {
-      const colDef = SHEET_COLUMNS[b];
+    for (let b = 0; b < sheetColumns.length; b++) {
+      const colDef = sheetColumns[b];
+      if (!colDef.key) continue;
       const baseIdx = 1 + b * 4;
       const amount = row[baseIdx] !== '' && row[baseIdx] !== null ? Number(row[baseIdx]) : null;
       const diffAmount = row[baseIdx + 1] !== '' && row[baseIdx + 1] !== null ? Number(row[baseIdx + 1]) : null;
@@ -194,14 +195,14 @@ function getDashboardData_() {
       };
     }
 
-    // 7プロジェクトの総計を計算（内訳列 asahikawa_kf / asahikawa_gcf は二重計上しないよう除外）
+    // 全プロジェクトの総計を計算（内訳列 asahikawa_kf / asahikawa_gcf は二重計上しないよう除外）
     let dayTotalAmount = 0;
     let dayTotalSupporters = 0;
     let dayDiffAmount = 0;
     let dayDiffSupporters = 0;
     let hasDayDiff = false;
 
-    for (const p of CONFIG.PROJECTS) {
+    for (const p of projectCatalog) {
       const item = items[p.id];
       if (!item || item.amount === null) continue;
       dayTotalAmount += item.amount;
@@ -230,7 +231,7 @@ function getDashboardData_() {
   const prev = history.length > 1 ? history[history.length - 2] : null;
 
   // プロジェクト別カード用データの組み立て
-  const projects = CONFIG.PROJECTS.map(p => {
+  const projects = projectCatalog.map(p => {
     const item = latest && latest.items[p.id] ? latest.items[p.id] : { amount: 0, diffAmount: null, supporters: 0, diffSupporters: null };
     const card = {
       id: p.id,
@@ -293,7 +294,7 @@ function getDashboardData_() {
         diffSupporters: null,
       },
     projects: projects,
-    columns: SHEET_COLUMNS,
+    columns: sheetColumns.map(c => ({ key: c.key, title: c.title, color: c.color })),
     history: history,
   };
 }
@@ -309,14 +310,18 @@ function getDashboardData_() {
 function recordDailyDonations(options) {
   const skipEmail = !!(options && options.skipEmail === true);
   const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-  const historySheet = getOrInitHorizontalSheet_(ss, CONFIG.HISTORY_SHEET_NAME);
+
+  // 0. 公開中の全プロジェクトを自動検出し、日次推移シートの列を安全に拡張する
+  const projectCatalog = discoverAndMergeProjects_();
+  const historySheet = syncHorizontalSheet_(ss, CONFIG.HISTORY_SHEET_NAME, projectCatalog);
+  const sheetColumns = readSheetColumns_(historySheet, projectCatalog);
   const todayStr = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
 
   // 1. Webサイトから最新データを取得
   const dataByKey = {};
   const results = [];
 
-  for (const project of CONFIG.PROJECTS) {
+  for (const project of projectCatalog) {
     try {
       const kfUrl = `https://kodomo-furusato.com/projects/${project.id}`;
       const kfData = fetchKodomoFurusato_(kfUrl);
@@ -369,8 +374,8 @@ function recordDailyDonations(options) {
   let prevRowValues = null;
   let prevDateStr = '';
 
-  if (lastRow >= 3) {
-    const allValues = historySheet.getRange(3, 1, lastRow - 2, 1 + SHEET_COLUMNS.length * 4).getValues();
+  if (lastRow >= 3 && sheetColumns.length > 0) {
+    const allValues = historySheet.getRange(3, 1, lastRow - 2, 1 + sheetColumns.length * 4).getValues();
     for (let i = 0; i < allValues.length; i++) {
       const rowDate = normalizeDateCell_(allValues[i][0]);
       if (!rowDate) continue;
@@ -387,9 +392,9 @@ function recordDailyDonations(options) {
   // 3. 1行分のデータ配列を組み立て（A列:日付 + 各ブロック4列）
   const newRow = [todayStr];
 
-  for (let b = 0; b < SHEET_COLUMNS.length; b++) {
-    const colDef = SHEET_COLUMNS[b];
-    const current = dataByKey[colDef.key];
+  for (let b = 0; b < sheetColumns.length; b++) {
+    const colDef = sheetColumns[b];
+    const current = colDef.key ? dataByKey[colDef.key] : null;
 
     if (!current) {
       newRow.push('', '', '', '');
@@ -432,9 +437,9 @@ function recordDailyDonations(options) {
   }
 
   // 4. 日次推移シートへ書き込み（今日が既にあれば上書き、なければ追記）
-  const targetRow = todayRowNum || (lastRow + 1);
+  const targetRow = todayRowNum || Math.max(3, lastRow + 1);
   historySheet.getRange(targetRow, 1, 1, newRow.length).setValues([newRow]);
-  formatHorizontalSheet_(historySheet, targetRow);
+  formatHorizontalSheet_(historySheet, targetRow, sheetColumns.length);
 
   // 5. サマリーシートを最新データで更新（先頭タブに配置）
   updateSummarySheet_(ss, todayStr, results);
@@ -574,12 +579,169 @@ function setupDailyTrigger() {
 }
 
 /**
- * 日次推移シートを取得し、新レイアウト（横並び）のヘッダーが無ければ作り直す
+ * 既知プロジェクト（BASE_PROJECTS + キャッシュ済み追加プロジェクト）を取得する
  */
-function getOrInitHorizontalSheet_(ss, sheetName) {
+function getCachedProjects_() {
+  const baseList = CONFIG.BASE_PROJECTS.map(p => Object.assign({}, p));
+  const knownIds = new Set(baseList.map(p => p.id));
+
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty(CATALOG_CACHE_KEY);
+    if (raw) {
+      const extras = JSON.parse(raw);
+      if (Array.isArray(extras)) {
+        for (const p of extras) {
+          if (p && p.id && !knownIds.has(p.id)) {
+            knownIds.add(p.id);
+            baseList.push(p);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    Logger.log('カタログキャッシュの読み込みに失敗しました: ' + err);
+  }
+
+  return baseList;
+}
+
+/**
+ * 追加検出されたプロジェクトをスクリプトプロパティへ保存する
+ */
+function saveCachedProjects_(projects) {
+  const baseIds = new Set(CONFIG.BASE_PROJECTS.map(p => p.id));
+  const extras = projects
+    .filter(p => !baseIds.has(p.id))
+    .map(p => ({
+      id: p.id,
+      name: p.name,
+      shortName: p.shortName,
+      hasGcf: !!p.hasGcf,
+      sheetColor: p.sheetColor,
+    }));
+  PropertiesService.getScriptProperties().setProperty(CATALOG_CACHE_KEY, JSON.stringify(extras));
+}
+
+/**
+ * 一覧ページから公開中のプロジェクトを自動検出し、既存カタログと統合して返す
+ */
+function discoverAndMergeProjects_() {
+  const merged = getCachedProjects_();
+  const knownIds = new Set(merged.map(p => p.id));
+  const baseIds = new Set(CONFIG.BASE_PROJECTS.map(p => p.id));
+
+  let discovered = [];
+  try {
+    discovered = fetchProjectCatalog_();
+  } catch (err) {
+    Logger.log('プロジェクト一覧ページの取得に失敗したためキャッシュを使用します: ' + err);
+    return merged;
+  }
+
+  let extraCount = merged.filter(p => !baseIds.has(p.id)).length;
+  let updated = false;
+
+  for (const item of discovered) {
+    if (!item.id || knownIds.has(item.id)) continue;
+
+    const shortName = buildShortName_(item.municipality, item.id);
+    const fullName = item.title ? `${item.municipality}｜${item.title}` : item.municipality;
+    const sheetColor = EXTRA_SHEET_COLORS[extraCount % EXTRA_SHEET_COLORS.length];
+
+    merged.push({
+      id: item.id,
+      name: fullName,
+      shortName: shortName,
+      hasGcf: false,
+      sheetColor: sheetColor,
+    });
+    knownIds.add(item.id);
+    extraCount++;
+    updated = true;
+  }
+
+  if (updated) {
+    saveCachedProjects_(merged);
+  }
+
+  return merged;
+}
+
+/**
+ * こどもふるさと便の一覧ページから公開中のプロジェクト情報を抽出する
+ */
+function fetchProjectCatalog_() {
+  const html = fetchHtml_(CONFIG.PROJECTS_LIST_URL);
+  const linkRegex = /<a[^>]+href="\/projects\/([a-zA-Z0-9_-]+)"[^>]*>([\s\S]*?)<\/a>/g;
+  const items = [];
+  const seen = new Set();
+
+  let match;
+  while ((match = linkRegex.exec(html)) !== null) {
+    const id = match[1];
+    if (!id || seen.has(id)) continue;
+    const inner = match[2];
+
+    const muniMatch = inner.match(/<figcaption[^>]*>\s*<b>([^<]+)<\/b>/);
+    const titleMatch = inner.match(/<h3[^>]*>([^<]+)<\/h3>/);
+    const municipality = muniMatch ? decodeHtmlEntities_(muniMatch[1]).trim() : id;
+    const title = titleMatch ? decodeHtmlEntities_(titleMatch[1]).trim() : '';
+
+    seen.add(id);
+    items.push({ id, municipality, title });
+  }
+
+  return items;
+}
+
+/**
+ * "千葉県富津市" のような自治体名から都道府県名を除いた短縮名（"富津市"）を作る
+ */
+function buildShortName_(municipality, fallbackId) {
+  const raw = String(municipality || '').trim();
+  if (!raw) return fallbackId;
+  const stripped = raw.replace(/^(北海道|東京都|大阪府|京都府|.{2,3}県)/, '').trim();
+  return stripped || raw;
+}
+
+/**
+ * 簡易HTMLエンティティデコード
+ */
+function decodeHtmlEntities_(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ');
+}
+
+/**
+ * プロジェクト一覧から「寄付推移」シートの期待される列ブロック定義を生成する
+ */
+function buildExpectedSheetColumns_(projects) {
+  const cols = [];
+  for (const p of projects) {
+    cols.push({
+      key: p.id,
+      title: p.shortName,
+      color: p.sheetColor || '#e8f5e9',
+    });
+    if (p.hasGcf) {
+      cols.push({ key: 'asahikawa_kf', title: '└ 内訳：こどもふるさと便', color: '#f1f8e9' });
+      cols.push({ key: 'asahikawa_gcf', title: '└ 内訳：ふるさとチョイス', color: '#f1f8e9' });
+    }
+  }
+  return cols;
+}
+
+/**
+ * 日次推移シートを取得し、既存データを保持したまま不足している新規プロジェクト列だけを右端に追記する
+ */
+function syncHorizontalSheet_(ss, sheetName, projects) {
   let sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
-    // 既存の「シート1」などがあれば活用（ただしサマリーシート以外）
     const candidate = ss.getSheets().find(s => s.getName() !== CONFIG.SUMMARY_SHEET_NAME);
     if (candidate) {
       candidate.setName(sheetName);
@@ -589,16 +751,15 @@ function getOrInitHorizontalSheet_(ss, sheetName) {
     }
   }
 
-  // ヘッダー構成が現在の定義と一致しなければ、新レイアウト用に初期化
-  const checkCell = sheet.getLastRow() >= 2 ? sheet.getRange(2, 2).getValue() : '';
-  const checkFourthTitle = sheet.getLastRow() >= 1 ? sheet.getRange(1, 2 + 3 * 4).getValue() : '';
-  if (checkCell !== '寄付額' || checkFourthTitle !== SHEET_COLUMNS[3].title) {
-    sheet.clear();
+  const expectedCols = buildExpectedSheetColumns_(projects);
 
+  // シートが完全に空（ヘッダー未作成）の場合のみ初期化する
+  if (sheet.getLastRow() < 2 || sheet.getLastColumn() < 2) {
+    sheet.clear();
     const row1 = [''];
     const row2 = ['日付'];
 
-    for (const col of SHEET_COLUMNS) {
+    for (const col of expectedCols) {
       row1.push(col.title, '', '', '');
       row2.push('寄付額', '寄付額（前日比）', '支援者数（合計）', '寄附人数（前日比）');
     }
@@ -606,27 +767,106 @@ function getOrInitHorizontalSheet_(ss, sheetName) {
     sheet.getRange(1, 1, 1, row1.length).setValues([row1]).setFontWeight('bold');
     sheet.getRange(2, 1, 1, row2.length).setValues([row2]).setFontWeight('bold').setBackground('#f3f4f6');
 
-    for (let b = 0; b < SHEET_COLUMNS.length; b++) {
+    for (let b = 0; b < expectedCols.length; b++) {
       const startCol = 2 + b * 4;
       sheet.getRange(1, startCol, 1, 4)
         .merge()
         .setHorizontalAlignment('center')
-        .setBackground(SHEET_COLUMNS[b].color);
+        .setBackground(expectedCols[b].color);
     }
 
     sheet.setFrozenRows(2);
     sheet.setFrozenColumns(1);
+    return sheet;
+  }
+
+  // 既存シートがある場合：現在の1行目タイトルを確認し、未登録ブロックだけを右端に追記する
+  const lastCol = sheet.getLastColumn();
+  const headerRow1 = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const existingTitles = new Set();
+  let existingBlocks = 0;
+
+  for (let c = 1; c < headerRow1.length; c += 4) {
+    const title = String(headerRow1[c] || '').trim();
+    if (title) {
+      existingTitles.add(title);
+      existingBlocks++;
+    }
+  }
+
+  const missingCols = expectedCols.filter(col => !existingTitles.has(col.title));
+  if (missingCols.length > 0) {
+    const appendStartCol = 2 + existingBlocks * 4;
+    const addRow1 = [];
+    const addRow2 = [];
+
+    for (const col of missingCols) {
+      addRow1.push(col.title, '', '', '');
+      addRow2.push('寄付額', '寄付額（前日比）', '支援者数（合計）', '寄附人数（前日比）');
+    }
+
+    sheet.getRange(1, appendStartCol, 1, addRow1.length).setValues([addRow1]).setFontWeight('bold');
+    sheet.getRange(2, appendStartCol, 1, addRow2.length).setValues([addRow2]).setFontWeight('bold').setBackground('#f3f4f6');
+
+    for (let i = 0; i < missingCols.length; i++) {
+      const startCol = appendStartCol + i * 4;
+      sheet.getRange(1, startCol, 1, 4)
+        .merge()
+        .setHorizontalAlignment('center')
+        .setBackground(missingCols[i].color);
+    }
   }
 
   return sheet;
 }
 
 /**
+ * 実際のシートの1行目から列ブロック定義を読み取り、各ブロックにプロジェクトkeyを紐付けて返す
+ */
+function readSheetColumns_(sheet, projects) {
+  if (!sheet || sheet.getLastRow() < 2 || sheet.getLastColumn() < 2) {
+    return buildExpectedSheetColumns_(projects);
+  }
+
+  const expectedCols = buildExpectedSheetColumns_(projects);
+  const byTitle = {};
+  for (const ec of expectedCols) {
+    byTitle[ec.title] = ec;
+  }
+
+  const lastCol = sheet.getLastColumn();
+  const headerRow1 = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  const result = [];
+
+  for (let c = 1; c < headerRow1.length; c += 4) {
+    const title = String(headerRow1[c] || '').trim();
+    if (!title) continue;
+
+    let matched = byTitle[title];
+    if (!matched) {
+      // タイトルが微調整されていた場合のフォールバック（shortNameの部分一致）
+      const pMatch = projects.find(p => title.indexOf(p.shortName) !== -1 || p.shortName.indexOf(title) !== -1);
+      if (pMatch) {
+        matched = { key: pMatch.id, title: title, color: pMatch.sheetColor || '#e8f5e9' };
+      }
+    }
+
+    result.push({
+      key: matched ? matched.key : '',
+      title: title,
+      color: matched ? matched.color : '#f3f4f6',
+    });
+  }
+
+  return result;
+}
+
+/**
  * 書き込んだ行の表示書式を整える
  */
-function formatHorizontalSheet_(sheet, rowNum) {
+function formatHorizontalSheet_(sheet, rowNum, blockCount) {
   sheet.getRange(rowNum, 1).setNumberFormat('m/d');
-  for (let b = 0; b < SHEET_COLUMNS.length; b++) {
+  for (let b = 0; b < blockCount; b++) {
     const startCol = 2 + b * 4;
     sheet.getRange(rowNum, startCol).setNumberFormat('#,##0"円"');
     sheet.getRange(rowNum, startCol + 1).setNumberFormat('+#,##0"円";-#,##0"円";0"円"');
