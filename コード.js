@@ -958,10 +958,7 @@ function normalizeDateCell_(val) {
  */
 function sendNotificationEmail_(todayStr, results, sheetUrl) {
   const subject = `【こどもふるさと便】寄付集計レポート（${todayStr}）`;
-  const lines = [];
-
-  lines.push(`${todayStr} の集計結果をお知らせします。`);
-  lines.push('');
+  const projectLines = [];
 
   let grandTotalAmount = 0;
   let grandTotalSupporters = 0;
@@ -969,41 +966,86 @@ function sendNotificationEmail_(todayStr, results, sheetUrl) {
   let grandDiffSupporters = 0;
   let hasDiff = false;
 
+  let kfTotalAmount = 0;
+  let kfTotalSupporters = 0;
+  let kfDiffAmount = 0;
+  let kfDiffSupporters = 0;
+  let hasKfDiff = false;
+
+  let gcfTotalAmount = 0;
+  let gcfTotalSupporters = 0;
+  let gcfDiffAmount = 0;
+  let gcfDiffSupporters = 0;
+  let hasGcfDiff = false;
+
   for (const r of results) {
     if (r.error) {
-      lines.push(`■ ${r.name}`);
-      lines.push(`  ※ 取得エラー: ${r.error}`);
-      lines.push('');
+      projectLines.push(`■ ${r.name}`);
+      projectLines.push(`  ※ 取得エラー: ${r.error}`);
+      projectLines.push('');
       continue;
     }
 
     grandTotalAmount += r.totalAmount;
     grandTotalSupporters += r.totalSupporters;
-    if (r.diffAmount !== '' && r.diffAmount !== undefined) {
+    if (r.diffAmount !== '' && r.diffAmount !== undefined && r.diffAmount !== null) {
       hasDiff = true;
       grandDiffAmount += Number(r.diffAmount);
       grandDiffSupporters += Number(r.diffSupporters);
     }
 
+    // こどもふるさと便分の集計（GCF合算プロジェクトはkf項目、それ以外は全体項目を使用）
+    kfTotalAmount += r.kfAmount;
+    kfTotalSupporters += r.kfSupporters;
+    const itemKfDiffAmt = r.hasGcf ? r.kfDiffAmount : r.diffAmount;
+    const itemKfDiffSup = r.hasGcf ? r.kfDiffSupporters : r.diffSupporters;
+    if (itemKfDiffAmt !== '' && itemKfDiffAmt !== undefined && itemKfDiffAmt !== null) {
+      hasKfDiff = true;
+      kfDiffAmount += Number(itemKfDiffAmt);
+      kfDiffSupporters += Number(itemKfDiffSup);
+    }
+
+    // ふるさとチョイス（GCF）分の集計
+    if (r.hasGcf) {
+      gcfTotalAmount += Number(r.gcfAmount || 0);
+      gcfTotalSupporters += Number(r.gcfSupporters || 0);
+      if (r.gcfDiffAmount !== '' && r.gcfDiffAmount !== undefined && r.gcfDiffAmount !== null) {
+        hasGcfDiff = true;
+        gcfDiffAmount += Number(r.gcfDiffAmount);
+        gcfDiffSupporters += Number(r.gcfDiffSupporters);
+      }
+    }
+
     const diffAmtText = formatSigned_(r.diffAmount, '円');
     const diffSupText = formatSigned_(r.diffSupporters, '人');
 
-    lines.push(`■ ${r.name}`);
-    lines.push(`  合計金額：${r.totalAmount.toLocaleString()}円（前日比 ${diffAmtText}）`);
-    lines.push(`  支援者数：${r.totalSupporters.toLocaleString()}人（前日比 ${diffSupText}）`);
+    projectLines.push(`■ ${r.name}`);
+    projectLines.push(`  合計金額：${r.totalAmount.toLocaleString()}円（前日比 ${diffAmtText}）`);
+    projectLines.push(`  支援者数：${r.totalSupporters.toLocaleString()}人（前日比 ${diffSupText}）`);
 
     if (r.hasGcf) {
-      lines.push(`  └ 内訳：こどもふるさと便 ${r.kfAmount.toLocaleString()}円（${r.kfSupporters}人） / ふるさとチョイス ${r.gcfAmount.toLocaleString()}円（${r.gcfSupporters}人）`);
+      projectLines.push(`  └ 内訳：こどもふるさと便 ${r.kfAmount.toLocaleString()}円（${r.kfSupporters}人） / ふるさとチョイス ${r.gcfAmount.toLocaleString()}円（${r.gcfSupporters}人）`);
     }
-    lines.push('');
+    projectLines.push('');
   }
 
+  const lines = [];
+  lines.push(`${todayStr} の集計結果をお知らせします。`);
+  lines.push('');
   lines.push('----------------------------------------');
-  lines.push(`【全プロジェクト総計】`);
+  lines.push(`【全プロジェクト総計（${results.length}自治体・プロジェクト）】`);
   lines.push(`  合計金額：${grandTotalAmount.toLocaleString()}円${hasDiff ? `（前日比 ${formatSigned_(grandDiffAmount, '円')}）` : ''}`);
   lines.push(`  支援者数：${grandTotalSupporters.toLocaleString()}人${hasDiff ? `（前日比 ${formatSigned_(grandDiffSupporters, '人')}）` : ''}`);
+  lines.push('');
+  lines.push(`  ├ こどもふるさと便 合計（${results.length}プロジェクト）`);
+  lines.push(`    金額：${kfTotalAmount.toLocaleString()}円${hasKfDiff ? `（前日比 ${formatSigned_(kfDiffAmount, '円')}）` : ''}`);
+  lines.push(`    支援者数：${kfTotalSupporters.toLocaleString()}人${hasKfDiff ? `（前日比 ${formatSigned_(kfDiffSupporters, '人')}）` : ''}`);
+  lines.push('  └ ふるさとチョイス（GCF） 合計');
+  lines.push(`    金額：${gcfTotalAmount.toLocaleString()}円${hasGcfDiff ? `（前日比 ${formatSigned_(gcfDiffAmount, '円')}）` : ''}`);
+  lines.push(`    支援者数：${gcfTotalSupporters.toLocaleString()}人${hasGcfDiff ? `（前日比 ${formatSigned_(gcfDiffSupporters, '人')}）` : ''}`);
   lines.push('----------------------------------------');
   lines.push('');
+  lines.push(...projectLines);
   lines.push(`スプレッドシート：${sheetUrl}`);
 
   const notifyEmail = PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL');
