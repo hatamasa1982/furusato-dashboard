@@ -1,5 +1,5 @@
 /**
- * こどもふるさと便（7プロジェクト）＋ ふるさとチョイスGCF（旭川のお米）
+ * こどもふるさと便（公開プロジェクト自動検出）＋ ふるさとチョイスGCF（旭川市のお米・都城市のお肉）
  * 毎日の寄付金額・支援者数・前日比をスプレッドシート（サマリー＋日次推移）に記録し、
  * メール通知およびWebアプリ（GitHub Pages）へのデータ配信を行うスクリプト
  */
@@ -12,16 +12,17 @@ const CONFIG = {
   TRIGGER_HOUR: 23, // 毎晩23時〜24時の間に実行
   PROJECTS_LIST_URL: 'https://kodomo-furusato.com/projects',
   GCF_ASAHIKAWA_URL: 'https://www.furusato-tax.jp/gcf/5359',
+  GCF_MIYAKONOJO_URL: 'https://www.furusato-tax.jp/gcf/5902',
   // 初期7プロジェクトの定義（表示名・並び順・GCF合算設定を維持）
   // 新しく公開されるプロジェクトは一覧ページから自動検出して末尾に追加します
   BASE_PROJECTS: [
-    { id: 'asahikawa', name: '北海道旭川市｜旭川産米（お米）', shortName: '旭川市（お米・合算）', hasGcf: true, sheetColor: '#e8f5e9' },
+    { id: 'asahikawa', name: '北海道旭川市｜旭川産米（お米）', shortName: '旭川市（お米・合算）', hasGcf: true, gcfUrl: 'https://www.furusato-tax.jp/gcf/5359', sheetColor: '#e8f5e9' },
     { id: 'asahikawa-milk', name: '北海道旭川市｜ロングライフ牛乳', shortName: '旭川市（牛乳）', sheetColor: '#e3f2fd' },
     { id: 'otofuke', name: '北海道音更町｜音更の農業（カレー）', shortName: '音更町（カレー）', sheetColor: '#fce4ec' },
     { id: 'noto', name: '石川県能登町｜能登の里山里海（お魚）', shortName: '能登町（お魚）', sheetColor: '#fffde7' },
     { id: 'tsushima', name: '長崎県対馬市｜対馬の海（お魚）', shortName: '対馬市（お魚）', sheetColor: '#ede7f6' },
     { id: 'iki', name: '長崎県壱岐市｜壱岐のワクワク体験', shortName: '壱岐市（体験）', sheetColor: '#e0f7fa' },
-    { id: 'miyakonojo', name: '宮崎県都城市｜都城のお肉', shortName: '都城市（お肉）', sheetColor: '#fff3e0' },
+    { id: 'miyakonojo', name: '宮崎県都城市｜都城のお肉', shortName: '都城市（お肉）', hasGcf: true, gcfUrl: 'https://www.furusato-tax.jp/gcf/5902', gcfSheetLabel: '都城', sheetColor: '#fff3e0' },
   ],
 };
 
@@ -195,7 +196,7 @@ function getDashboardData_() {
       };
     }
 
-    // 全プロジェクトの総計を計算（内訳列 asahikawa_kf / asahikawa_gcf は二重計上しないよう除外）
+    // 全プロジェクトの総計を計算（内訳列 *_kf / *_gcf は二重計上しないよう除外）
     let dayTotalAmount = 0;
     let dayTotalSupporters = 0;
     let dayDiffAmount = 0;
@@ -247,12 +248,15 @@ function getDashboardData_() {
     };
 
     if (p.hasGcf) {
-      const kf = latest && latest.items['asahikawa_kf'] ? latest.items['asahikawa_kf'] : { amount: 0, diffAmount: null, supporters: 0, diffSupporters: null };
-      const gcf = latest && latest.items['asahikawa_gcf'] ? latest.items['asahikawa_gcf'] : { amount: 0, diffAmount: null, supporters: 0, diffSupporters: null };
-      card.gcfUrl = CONFIG.GCF_ASAHIKAWA_URL;
+      const kfKey = `${p.id}_kf`;
+      const gcfKey = `${p.id}_gcf`;
+      const gcfUrl = p.gcfUrl || CONFIG.GCF_ASAHIKAWA_URL;
+      const kf = latest && latest.items[kfKey] ? latest.items[kfKey] : { amount: 0, diffAmount: null, supporters: 0, diffSupporters: null };
+      const gcf = latest && latest.items[gcfKey] ? latest.items[gcfKey] : { amount: 0, diffAmount: null, supporters: 0, diffSupporters: null };
+      card.gcfUrl = gcfUrl;
       card.breakdown = [
         {
-          key: 'asahikawa_kf',
+          key: kfKey,
           label: 'こどもふるさと便',
           url: `https://kodomo-furusato.com/projects/${p.id}`,
           amount: kf.amount || 0,
@@ -261,9 +265,9 @@ function getDashboardData_() {
           diffSupporters: kf.diffSupporters,
         },
         {
-          key: 'asahikawa_gcf',
+          key: gcfKey,
           label: 'ふるさとチョイス（GCF）',
-          url: CONFIG.GCF_ASAHIKAWA_URL,
+          url: gcfUrl,
           amount: gcf.amount || 0,
           diffAmount: gcf.diffAmount,
           supporters: gcf.supporters || 0,
@@ -331,12 +335,13 @@ function recordDailyDonations(options) {
       let gcfData = null;
 
       if (project.hasGcf) {
-        gcfData = fetchFurusatoChoiceGcf_(CONFIG.GCF_ASAHIKAWA_URL);
+        const gcfUrl = project.gcfUrl || CONFIG.GCF_ASAHIKAWA_URL;
+        gcfData = fetchFurusatoChoiceGcf_(gcfUrl);
         totalAmount += gcfData.amount;
         totalSupporters += gcfData.supporters;
 
-        dataByKey['asahikawa_kf'] = { amount: kfData.amount, supporters: kfData.supporters };
-        dataByKey['asahikawa_gcf'] = { amount: gcfData.amount, supporters: gcfData.supporters };
+        dataByKey[`${project.id}_kf`] = { amount: kfData.amount, supporters: kfData.supporters };
+        dataByKey[`${project.id}_gcf`] = { amount: gcfData.amount, supporters: gcfData.supporters };
       }
 
       dataByKey[project.id] = { amount: totalAmount, supporters: totalSupporters };
@@ -415,14 +420,16 @@ function recordDailyDonations(options) {
     newRow.push(current.amount, diffAmount, current.supporters, diffSupporters);
 
     // サマリー＆メール通知用の前日比を保存
-    if (colDef.key === 'asahikawa_kf') {
-      const er = results.find(r => r.id === 'asahikawa');
+    if (colDef.key.endsWith('_kf')) {
+      const parentId = colDef.key.slice(0, -3);
+      const er = results.find(r => r.id === parentId);
       if (er && !er.error) {
         er.kfDiffAmount = diffAmount;
         er.kfDiffSupporters = diffSupporters;
       }
-    } else if (colDef.key === 'asahikawa_gcf') {
-      const er = results.find(r => r.id === 'asahikawa');
+    } else if (colDef.key.endsWith('_gcf')) {
+      const parentId = colDef.key.slice(0, -4);
+      const er = results.find(r => r.id === parentId);
       if (er && !er.error) {
         er.gcfDiffAmount = diffAmount;
         er.gcfDiffSupporters = diffSupporters;
@@ -729,8 +736,14 @@ function buildExpectedSheetColumns_(projects) {
       color: p.sheetColor || '#e8f5e9',
     });
     if (p.hasGcf) {
-      cols.push({ key: 'asahikawa_kf', title: '└ 内訳：こどもふるさと便', color: '#f1f8e9' });
-      cols.push({ key: 'asahikawa_gcf', title: '└ 内訳：ふるさとチョイス', color: '#f1f8e9' });
+      if (p.id === 'asahikawa') {
+        cols.push({ key: 'asahikawa_kf', title: '└ 内訳：こどもふるさと便', color: '#f1f8e9' });
+        cols.push({ key: 'asahikawa_gcf', title: '└ 内訳：ふるさとチョイス', color: '#f1f8e9' });
+      } else {
+        const label = p.gcfSheetLabel || p.shortName;
+        cols.push({ key: `${p.id}_kf`, title: `└ 内訳(${label})：こどもふるさと便`, color: '#fff8e1' });
+        cols.push({ key: `${p.id}_gcf`, title: `└ 内訳(${label})：ふるさとチョイス`, color: '#fff8e1' });
+      }
     }
   }
   return cols;

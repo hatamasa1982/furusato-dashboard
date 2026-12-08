@@ -1272,51 +1272,49 @@
      * 1日分のitemsオブジェクトから「こどもふるさと便合計」と「ふるさとチョイス合計」を算出する
      */
     function calcSiteTotalsFromDayItems(items) {
-      let kfAmount = 0;
-      let kfSupporters = 0;
-      let kfDiffAmount = 0;
-      let kfDiffSupporters = 0;
-      let hasKfDiff = false;
+      const sumKeys = (keys) => {
+        let amount = 0;
+        let supporters = 0;
+        let diffAmount = 0;
+        let diffSupporters = 0;
+        let hasDiff = false;
 
-      // 合算行（asahikawa）とGCF内訳（asahikawa_gcf）を除く全プロジェクトをこどもふるさと便として集計
-      const excludeKeys = new Set(['asahikawa', 'asahikawa_gcf']);
-      Object.keys(items || {}).forEach(k => {
-        if (excludeKeys.has(k)) return;
-        const it = items[k] || {};
-        if (it.amount !== null && it.amount !== undefined) {
-          kfAmount += Number(it.amount);
-        }
-        if (it.supporters !== null && it.supporters !== undefined) {
-          kfSupporters += Number(it.supporters);
-        }
-        if (it.diffAmount !== null && it.diffAmount !== undefined && it.diffAmount !== '') {
-          hasKfDiff = true;
-          kfDiffAmount += Number(it.diffAmount);
-        }
-        if (it.diffSupporters !== null && it.diffSupporters !== undefined && it.diffSupporters !== '') {
-          kfDiffSupporters += Number(it.diffSupporters);
-        }
-      });
+        keys.forEach(k => {
+          const it = (items && items[k]) || {};
+          if (it.amount !== null && it.amount !== undefined) {
+            amount += Number(it.amount);
+          }
+          if (it.supporters !== null && it.supporters !== undefined) {
+            supporters += Number(it.supporters);
+          }
+          if (it.diffAmount !== null && it.diffAmount !== undefined && it.diffAmount !== '') {
+            hasDiff = true;
+            diffAmount += Number(it.diffAmount);
+          }
+          if (it.diffSupporters !== null && it.diffSupporters !== undefined && it.diffSupporters !== '') {
+            diffSupporters += Number(it.diffSupporters);
+          }
+        });
 
-      const gcfIt = (items && items['asahikawa_gcf']) || {};
-      const gcfAmount = gcfIt.amount !== null && gcfIt.amount !== undefined ? Number(gcfIt.amount) : 0;
-      const gcfSupporters = gcfIt.supporters !== null && gcfIt.supporters !== undefined ? Number(gcfIt.supporters) : 0;
-      const gcfDiffAmount = (gcfIt.diffAmount !== null && gcfIt.diffAmount !== undefined && gcfIt.diffAmount !== '') ? Number(gcfIt.diffAmount) : null;
-      const gcfDiffSupporters = (gcfIt.diffSupporters !== null && gcfIt.diffSupporters !== undefined && gcfIt.diffSupporters !== '') ? Number(gcfIt.diffSupporters) : null;
+        return {
+          amount,
+          diffAmount: hasDiff ? diffAmount : null,
+          supporters,
+          diffSupporters: hasDiff ? diffSupporters : null,
+        };
+      };
+
+      const allKeys = Object.keys(items || {});
+      const gcfKeys = allKeys.filter(k => k.endsWith('_gcf'));
+
+      // GCF内訳（*_gcf）とその親となる合算キーを除外し、残りをこどもふるさと便として集計
+      const excludeKeys = new Set(gcfKeys);
+      gcfKeys.forEach(k => excludeKeys.add(k.slice(0, -4)));
+      const kfKeys = allKeys.filter(k => !excludeKeys.has(k));
 
       return {
-        kf: {
-          amount: kfAmount,
-          diffAmount: hasKfDiff ? kfDiffAmount : null,
-          supporters: kfSupporters,
-          diffSupporters: hasKfDiff ? kfDiffSupporters : null,
-        },
-        gcf: {
-          amount: gcfAmount,
-          diffAmount: gcfDiffAmount,
-          supporters: gcfSupporters,
-          diffSupporters: gcfDiffSupporters,
-        }
+        kf: sumKeys(kfKeys),
+        gcf: sumKeys(gcfKeys),
       };
     }
 
